@@ -71,7 +71,7 @@ require __DIR__ . '/includes/header.php';
         <a class="btn btn-outline" href="pemesanan.php">Kembali ke Data Pemesanan</a>
     </div>
 <?php else: ?>
-    <div class="admin-page-head"><h1>Pemesanan <?= e($p['kode_pemesanan']) ?></h1></div>
+    <div class="admin-page-head"><h1 class="judul-pemesanan">Pemesanan <?= e($p['kode_pemesanan']) ?></h1></div>
     <?php if ($galat !== ''): ?><p class="notice" role="alert"><?= e($galat) ?></p><?php endif; ?>
     <?php if ($pesan !== ''): ?><p class="notice" role="status"><?= e($pesan) ?></p><?php endif; ?>
     <section class="panel">
@@ -86,14 +86,36 @@ require __DIR__ . '/includes/header.php';
             <div><dt>Tanggal pengajuan</dt><dd><?= e(format_tanggal(substr($p['tanggal_pengajuan'], 0, 10))) ?></dd></div>
             <div><dt>Rencana masuk</dt><dd><?= e(format_tanggal($p['rencana_tanggal_masuk'])) ?></dd></div>
             <div><dt>Status pemesanan</dt><dd><?= e(ucfirst($p['status'])) ?></dd></div>
-            <?php if ($p['penyewaan_id']): ?>
-                <div><dt>Penyewaan</dt><dd>Terhubung ke penyewaan #<?= (int)$p['penyewaan_id'] ?></dd></div>
+            <?php if (!empty($p['sewa'])): ?>
+                <?php $sewa = $p['sewa']; ?>
+                <div><dt>Proses menjadi penghuni</dt><dd>Sudah diproses ·
+                    <a href="penghuni-detail.php?id=<?= (int)$sewa['penghuni_id'] ?>"><?= e($sewa['nama']) ?></a>
+                </dd></div>
+                <div><dt>Penyewaan</dt><dd>#<?= (int)$p['penyewaan_id'] ?> · <?= e(ucfirst($sewa['status'])) ?></dd></div>
+                <div><dt>Tanggal mulai sewa</dt><dd><?= e(format_tanggal($sewa['tanggal_masuk'])) ?></dd></div>
+                <div><dt>Harga sewa disepakati</dt><dd><?= e(format_rupiah($sewa['harga_sewa_disepakati'])) ?> per bulan</dd></div>
+                <div><dt>Tagihan pertama</dt><dd>
+                    <?php if ($sewa['tagihan_id']): ?>
+                        #<?= (int)$sewa['tagihan_id'] ?> · <?= e(format_periode($sewa['periode'])) ?>
+                        · Jatuh tempo <?= e(format_tanggal($sewa['jatuh_tempo'])) ?>
+                    <?php else: ?>
+                        Tagihan periode awal belum ditemukan. Periksa riwayat tagihan penghuni.
+                    <?php endif; ?>
+                </dd></div>
+            <?php elseif ($p['penyewaan_id']): ?>
+                <div><dt>Proses menjadi penghuni</dt><dd>Periksa relasi penyewaan #<?= (int)$p['penyewaan_id'] ?> dengan kamar ini.</dd></div>
+            <?php else: ?>
+                <div><dt>Proses menjadi penghuni</dt><dd><?= match ($p['status']) {
+                    'menunggu' => 'Menunggu keputusan Admin',
+                    'disetujui' => 'Menunggu aktivasi sewa',
+                    default => 'Tidak dilanjutkan',
+                } ?></dd></div>
             <?php endif; ?>
             <div><dt>Catatan pemesan</dt><dd><?= nl2br(e($p['catatan_pemesan'] ?: '—')) ?></dd></div>
             <div><dt>Catatan admin</dt><dd><?= nl2br(e($p['catatan_admin'] ?: '—')) ?></dd></div>
         </dl>
     </section>
-    <?php if ($p['status'] === 'menunggu'): ?>
+    <?php if ($p['status'] === 'menunggu' && !$p['penyewaan_id']): ?>
         <section class="panel form-panel">
             <h2>Keputusan Admin</h2>
             <form method="post" id="setujui" data-konfirmasi="Setujui pengajuan ini dan tahan kamar untuk calon penghuni ini?">

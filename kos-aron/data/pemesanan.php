@@ -116,8 +116,11 @@ function daftar_pemesanan(string $status = '', string $cari = ''): array
         $sql .= ' AND p.status = ?';
         $parameter[] = $status;
     }
+    $cari = trim(preg_replace('/\s+/u', ' ', $cari) ?? $cari);
     if ($cari !== '') {
-        $sql .= ' AND (LOCATE(?, p.kode_pemesanan) > 0 OR LOCATE(?, c.nama_lengkap) > 0)';
+        // Kedua kolom memakai utf8mb4_unicode_ci. LOCATE juga mencari % dan _ secara harfiah.
+        $sql .= " AND (LOCATE(?, p.kode_pemesanan) > 0
+            OR LOCATE(?, REGEXP_REPLACE(c.nama_lengkap, '[[:space:]]+', ' ')) > 0)";
         array_push($parameter, $cari, $cari);
     }
     return kueri_pemesanan(koneksi_database(), $sql . ' ORDER BY p.tanggal_pengajuan DESC,p.id DESC', $parameter)->fetchAll();
@@ -125,7 +128,21 @@ function daftar_pemesanan(string $status = '', string $cari = ''): array
 
 function detail_pemesanan(int $id): ?array
 {
-    return kueri_pemesanan(koneksi_database(), SQL_RINCI_PEMESANAN . ' WHERE p.id=?', [$id])->fetch() ?: null;
+    $db = koneksi_database();
+    $p = kueri_pemesanan($db, SQL_RINCI_PEMESANAN . ' WHERE p.id=?', [$id])->fetch();
+    if (!$p || !$p['penyewaan_id']) {
+        return $p ?: null;
+    }
+
+    // Gunakan sewa hasil konversi, termasuk bila kamar kini ditempati orang lain.
+    $p['sewa'] = kueri_pemesanan($db, "SELECT s.penghuni_id, h.nama, s.status, s.tanggal_masuk,
+            s.harga_sewa_disepakati, t.id AS tagihan_id, t.periode, t.jatuh_tempo
+        FROM penyewaan s JOIN penghuni h ON h.id=s.penghuni_id
+        LEFT JOIN tagihan t ON t.penyewaan_id=s.id AND t.periode=DATE_FORMAT(
+            IF(DAY(s.tanggal_masuk) > s.hari_jatuh_tempo,
+                DATE_ADD(s.tanggal_masuk, INTERVAL 1 MONTH), s.tanggal_masuk), '%Y-%m')
+        WHERE s.id=? AND s.kamar_id=?", [$p['penyewaan_id'], $p['kamar_id']])->fetch() ?: null;
+    return $p;
 }
 
 // Kamar menjadi kunci bersama untuk pengajuan publik, keputusan admin, dan penyewaan manual.

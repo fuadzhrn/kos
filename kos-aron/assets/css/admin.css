@@ -1108,6 +1108,64 @@ input[readonly].form-control {
     }
 }
 
+.filter-pemesanan {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 22%) auto;
+}
+
+.filter-pemesanan .filter-field {
+    width: 100%;
+    min-width: 0;
+}
+
+.tabel-pemesanan th,
+.tabel-pemesanan td,
+.tabel-pemesanan td:not(:first-child) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.tabel-pemesanan .kode-pemesanan {
+    max-width: 15ch;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.judul-pemesanan {
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+    .tabel-pemesanan {
+        table-layout: fixed;
+    }
+
+    .tabel-pemesanan th,
+    .tabel-pemesanan td,
+    .tabel-pemesanan th:first-child,
+    .tabel-pemesanan td:first-child {
+        padding: 12px clamp(7px, 0.85vw, 14px);
+    }
+
+    .tabel-pemesanan th:first-child { width: 5%; }
+    .tabel-pemesanan th:nth-child(2) { width: 22%; }
+    .tabel-pemesanan th:nth-child(3) { width: 13%; }
+    .tabel-pemesanan th:nth-child(6) { width: 19%; }
+    .tabel-pemesanan th:last-child { width: 92px; }
+    .tabel-pemesanan th:last-child,
+    .tabel-pemesanan td:last-child { text-align: center; }
+    .tabel-pemesanan .btn-sm { padding-inline: 10px; }
+}
+
+@media (max-width: 767px) {
+    .filter-pemesanan { grid-template-columns: minmax(0, 1fr); }
+    .filter-pemesanan .btn { flex: 1; }
+    .tabel-pemesanan td::before { flex: 0 0 40%; }
+    .tabel-pemesanan td > span { min-width: 0; }
+    .tabel-pemesanan .kode-pemesanan { margin-left: auto; }
+}
+
 /* 9. Laporan (filter + cetak) --------------------------------- */
 .tab-pembayaran {
     justify-content: flex-start;
