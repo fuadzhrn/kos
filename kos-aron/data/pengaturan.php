@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/upload.php';
 function pengaturan_website(): array
 {
     $nilai = ['nama_kos' => 'Kos Aron', 'deskripsi_kos' => '', 'alamat' => '', 'whatsapp' => '',
-        'maps_link' => '', 'maps_embed' => '', 'foto_utama' => 'bangunan.jpg'];
+        'maps_link' => '', 'maps_embed' => '', 'foto_utama' => 'bangunan.jpg', 'informasi_pembayaran' => ''];
     $tersimpan = koneksi_database()->query('SELECT kunci, nilai FROM pengaturan')->fetchAll(PDO::FETCH_KEY_PAIR);
     return array_replace($nilai, array_intersect_key(array_filter($tersimpan, 'is_string'), $nilai));
 }

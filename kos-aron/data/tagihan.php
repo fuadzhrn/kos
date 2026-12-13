@@ -65,20 +65,18 @@ function get_tagihan_by_penghuni(int $penghuniId, string $pola = '%'): array
     return array_map('lengkapi_tagihan', $stmt->fetchAll());
 }
 
-/** Tagihan sewa aktif pada bulan kalender berjalan (WIB). */
+/** Ringkasan sewa aktif. Riwayat sewa sebelumnya hanya muncul di daftar lengkap. */
 function get_tagihan_berjalan(int $penghuniId, bool $sertakanTerbaru = false): ?array
 {
     $periode = substr(tanggal_hari_ini(), 0, 7);
-    $sql = SQL_RIWAYAT_TAGIHAN . ' WHERE s.penghuni_id = ?';
-    $params = [$penghuniId,$periode];
+    $sql = SQL_RIWAYAT_TAGIHAN . " WHERE s.penghuni_id = ? AND s.status='aktif'";
+    $params = [$penghuniId, $periode];
     if ($sertakanTerbaru) {
-        $sql .= " ORDER BY (s.status='aktif' AND t.periode=?) DESC,
-            (s.status='aktif') DESC,
-            (pb.id IS NULL AND t.periode<=?) DESC, (t.periode<=?) DESC,
-            CASE WHEN t.periode>? THEN t.periode END ASC, t.periode DESC,t.id DESC LIMIT 1";
-        array_push($params, $periode, $periode, $periode);
+        $sql .= ' ORDER BY (pb.id IS NULL) DESC, (t.periode=?) DESC, (t.periode<=?) DESC,
+            CASE WHEN t.periode>? THEN t.periode END ASC, t.periode DESC, t.id DESC LIMIT 1';
+        array_push($params, $periode, $periode);
     } else {
-        $sql .= " AND s.status='aktif' AND t.periode=? LIMIT 1";
+        $sql .= ' AND t.periode=? LIMIT 1';
     }
     $stmt = koneksi_database()->prepare($sql);
     $stmt->execute($params);

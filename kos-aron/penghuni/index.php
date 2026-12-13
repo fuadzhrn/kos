@@ -23,8 +23,7 @@ require __DIR__ . '/includes/header.php';
 <?php if ($penghuniLogin === null): ?>
 
     <div class="admin-placeholder">
-        <strong>Belum ada penghuni aktif</strong>
-        Tidak ada data penghuni yang bisa ditampilkan saat ini.
+        Anda belum memiliki penyewaan aktif. Jika sudah mengajukan pemesanan, tunggu proses aktivasi penyewaan oleh Admin.
     </div>
 
 <?php else: ?>
@@ -60,8 +59,10 @@ require __DIR__ . '/includes/header.php';
             <h2>Status Tagihan</h2>
             <a href="tagihan.php" class="link-more">Lihat semua tagihan <span aria-hidden="true">&rarr;</span></a>
         </div>
-        <?php if ($tagihanBerjalan === null): ?>
-            <p class="panel__kosong">Belum ada tagihan untuk Anda.</p>
+        <?php if (!$penghuniLogin['penyewaan_id']): ?>
+            <p class="panel__kosong">Anda belum memiliki penyewaan aktif. Jika sudah mengajukan pemesanan, tunggu proses aktivasi penyewaan oleh Admin.</p>
+        <?php elseif ($tagihanBerjalan === null): ?>
+            <p class="panel__kosong">Penyewaan Anda sudah aktif. Hubungi Admin untuk memeriksa tagihan pertama. <a href="tagihan.php">Lihat Tagihan</a></p>
         <?php else: ?>
             <dl class="info-tabel info-tabel--panel">
                 <div>
@@ -98,7 +99,7 @@ require __DIR__ . '/includes/header.php';
                         Bukti transfer sedang diperiksa Admin.
                     <?php elseif ($tagihanBerjalan['pembayaran_sah_id'] === null && $tagihanBerjalan['jumlah'] !== '0.00'): ?>
                         <?php if ($tagihanBerjalan['status'] === 'terlambat'): ?>Tagihan telah melewati jatuh tempo.<?php endif; ?>
-                        <a href="tagihan.php?ajukan=<?= (int)$tagihanBerjalan['id'] ?>#pengajuan"><?= $tagihanBerjalan['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
+                        <a class="btn btn-primary btn-sm" href="tagihan.php?ajukan=<?= (int)$tagihanBerjalan['id'] ?>#pengajuan"><?= $tagihanBerjalan['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
                         atau hubungi pemilik untuk pembayaran langsung.
                     <?php else: ?>
                         Hubungi pemilik untuk informasi tagihan ini.
@@ -115,7 +116,7 @@ require __DIR__ . '/includes/header.php';
             <a href="riwayat.php" class="link-more">Lihat semua riwayat <span aria-hidden="true">&rarr;</span></a>
         </div>
         <?php if (empty($riwayatTerbaru)): ?>
-            <p class="panel__kosong">Belum ada riwayat pembayaran.</p>
+            <p class="panel__kosong">Riwayat pembayaran akan muncul setelah pembayaran Anda dicatat atau disetujui oleh Admin. <a href="tagihan.php">Lihat Tagihan</a></p>
         <?php else: ?>
             <div class="tabel-wrap">
                 <table class="tabel tabel--tumpuk">

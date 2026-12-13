@@ -5,21 +5,21 @@ require_once __DIR__ . '/../data/pengajuan-pembayaran.php';
 $judulHalaman = 'Tagihan';
 $menuAktif    = 'tagihan';
 
-
-
+$sewaAktif = !empty($penghuniLogin['penyewaan_id']);
 [$bulan, $tahun, $pola] = filter_periode_tagihan($_GET);
 $daftarTahun = $penghuniLogin ? tahun_tagihan($penghuniLogin['id']) : [];
 $riwayatTagihan = $penghuniLogin ? get_tagihan_by_penghuni($penghuniLogin['id'], $pola) : [];
 $tanpaFilter = $bulan === '' && $tahun === '';
-$tagihanBerjalan = $penghuniLogin && $tanpaFilter ? get_tagihan_berjalan($penghuniLogin['id'], true) : null;
+$tagihanBerjalan = $sewaAktif && $tanpaFilter ? get_tagihan_berjalan($penghuniLogin['id'], true) : null;
 
 $ajukan = filter_input(INPUT_GET, 'ajukan', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
 $pilihan = $ajukan ? (array_column($riwayatTagihan, null, 'id')[$ajukan] ?? null) : null;
 $galat = null;
 $pesan = $_SESSION['pesan_pengajuan_transfer'] ?? null;
 unset($_SESSION['pesan_pengajuan_transfer']);
-$bisaAjukan = $pilihan && !$pilihan['pembayaran_sah_id'] && $pilihan['jumlah'] !== '0.00'
-    && $pilihan['status_pengajuan'] !== 'menunggu';
+$dapatDiajukan = static fn (array $tagihan): bool => !$tagihan['pembayaran_sah_id']
+    && $tagihan['jumlah'] !== '0.00' && $tagihan['status_pengajuan'] !== 'menunggu';
+$bisaAjukan = $pilihan && $dapatDiajukan($pilihan);
 if (isset($_GET['ajukan']) && !$pilihan) {
     http_response_code(404);
     $galat = 'Tagihan tidak ditemukan.';
@@ -48,8 +48,11 @@ if (isset($_GET['ajukan']) && !$pilihan) {
 require __DIR__ . '/includes/header.php';
 
 if ($penghuniLogin !== null) {
-    $kontak      = link_hubungi_pemilik(
-        'Halo, saya penghuni Kamar ' . ($penghuniLogin['nomor'] ?? '-') . ' dan ingin bertanya tentang tagihan sewa saya.',
+    $petunjuk = trim($pengaturanSitus['informasi_pembayaran']);
+    $kontak = link_hubungi_pemilik(
+        $bisaAjukan
+            ? 'Halo, saya ingin meminta informasi rekening untuk membayar tagihan kamar ' . $pilihan['nomor_kamar'] . ' periode ' . format_periode($pilihan['periode']) . '.'
+            : 'Halo, saya ingin menanyakan tagihan sewa kamar saya.',
         '../kontak.php'
     );
     $atributLink = $kontak['eksternal'] ? ' target="_blank" rel="noopener"' : '';
@@ -58,7 +61,9 @@ if ($penghuniLogin !== null) {
 
 <div class="admin-page-head">
     <h1>Tagihan Saya</h1>
-    <p>Tagihan sewa bulanan dan status pembayaran Anda.</p>
+    <?php if (!$bisaAjukan && array_filter($riwayatTagihan, $dapatDiajukan)): ?>
+        <p>Pilih Ajukan Pembayaran untuk melihat petunjuk transfer dan mengirim bukti. Pembayaran tunai dapat diserahkan langsung kepada pemilik kos.</p>
+    <?php endif; ?>
 </div>
 
 <?php if ($pesan): ?><p class="notice notice--berhasil" role="status"><?= e($pesan) ?></p><?php endif; ?>
@@ -73,6 +78,19 @@ if ($penghuniLogin !== null) {
             <div><dt>Nomor kamar</dt><dd><?= e($pilihan['nomor_kamar']) ?></dd></div>
             <div><dt>Nominal tagihan</dt><dd><?= e(format_rupiah($pilihan['jumlah'])) ?></dd></div>
         </dl>
+        <div class="notice">
+            <strong>Cara membayar</strong>
+            <?php if ($petunjuk !== ''): ?>
+                <p><?= nl2br(e($petunjuk)) ?></p>
+            <?php else: ?>
+                <p>Hubungi pemilik kos untuk meminta nomor rekening dan nama penerima sebelum melakukan transfer.
+                    <a class="link-more" href="<?= e($kontak['url']) ?>"<?= $atributLink ?>><?= $kontak['eksternal'] ? 'Hubungi Pemilik' : 'Lihat Kontak Kos' ?></a>
+                </p>
+            <?php endif; ?>
+            <p>Transfer sebesar <strong><?= e(format_rupiah($pilihan['jumlah'])) ?></strong> ke rekening pemilik.
+                Isi tanggal transfer, unggah bukti, lalu pilih <strong>Kirim Bukti Pembayaran</strong>.</p>
+            <p>Setelah dikirim, bukti akan diperiksa Admin. Tagihan menjadi lunas setelah pembayaran disetujui.</p>
+        </div>
         <form method="post" enctype="multipart/form-data" action="tagihan.php?ajukan=<?= (int)$ajukan ?>#pengajuan">
             <?= csrf_field() ?>
             <div class="form-grid form-grid--2">
@@ -89,20 +107,24 @@ if ($penghuniLogin !== null) {
                 <a class="btn btn-outline" href="tagihan.php">Kembali</a></div>
         </form>
     </section>
-<?php endif; ?>
-<?php if ($penghuniLogin === null): ?>
-
-    <div class="admin-placeholder">
-        <strong>Belum ada data penghuni</strong>
-        Tidak ada informasi tagihan yang bisa ditampilkan saat ini.
-    </div>
-
 <?php else: ?>
+    <?php if (!$sewaAktif): ?>
+        <p class="notice">Anda belum memiliki penyewaan aktif. Jika sudah mengajukan pemesanan, tunggu proses aktivasi penyewaan oleh Admin.</p>
+    <?php elseif ($tanpaFilter && !$tagihanBerjalan): ?>
+        <div class="notice notice--peringatan">
+            Penyewaan kamar <?= e($penghuniLogin['nomor']) ?> sudah aktif. Tagihan untuk sewa ini belum tersedia.
+            Silakan hubungi Admin agar tagihan diperiksa.
+            <a class="link-more" href="<?= e($kontak['url']) ?>"<?= $atributLink ?>><?= $kontak['eksternal'] ? 'Hubungi Pemilik' : 'Lihat Kontak Kos' ?></a>
+        </div>
+    <?php endif; ?>
 
     <?php if ($tagihanBerjalan): ?>
     <section class="panel">
         <div class="panel__head">
             <h2>Tagihan <?= e(format_periode($tagihanBerjalan['periode'])) ?></h2>
+            <?php if ($dapatDiajukan($tagihanBerjalan)): ?>
+                <a class="btn btn-primary" href="tagihan.php?ajukan=<?= (int)$tagihanBerjalan['id'] ?>#pengajuan"><?= $tagihanBerjalan['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
+            <?php endif; ?>
         </div>
             <dl class="info-tabel info-tabel--panel">
                 <div>
@@ -133,9 +155,6 @@ if ($penghuniLogin !== null) {
                         <?php if ($tagihanBerjalan['status_pengajuan'] !== null): ?>
                             <span class="tabel__sub">Pengajuan transfer: <?= e(label_status_pengajuan($tagihanBerjalan['status_pengajuan'])) ?></span>
                         <?php endif; ?>
-                        <?php if (!$tagihanBerjalan['pembayaran_sah_id'] && $tagihanBerjalan['jumlah'] !== '0.00' && $tagihanBerjalan['status_pengajuan'] !== 'menunggu'): ?>
-                            <a class="btn btn-outline btn-sm" href="tagihan.php?ajukan=<?= (int)$tagihanBerjalan['id'] ?>#pengajuan"><?= $tagihanBerjalan['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
-                        <?php endif; ?>
                         <?php if ($tagihanBerjalan['status_pengajuan'] === 'ditolak' && $tagihanBerjalan['alasan_pengajuan'] !== null): ?>
                             <span class="tabel__sub"><?= e($tagihanBerjalan['alasan_pengajuan']) ?></span>
                         <?php endif; ?>
@@ -144,16 +163,18 @@ if ($penghuniLogin !== null) {
             </dl>
     </section>
     <?php endif; ?>
+    <?php if ($penghuniLogin && ($riwayatTagihan || !$tanpaFilter)): ?>
     <section class="panel">
         <div class="panel__head">
-            <h2>Riwayat Tagihan</h2>
+            <h2>Daftar Tagihan</h2>
+            <a class="link-more" href="<?= e($kontak['url']) ?>"<?= $atributLink ?>><?= $kontak['eksternal'] ? 'Hubungi Pemilik' : 'Lihat Kontak Kos' ?></a>
         </div>
         <form class="toolbar" method="get" action="tagihan.php" role="search">
             <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
             <button type="submit" class="btn btn-outline">Tampilkan</button>
         </form>
         <?php if (empty($riwayatTagihan)): ?>
-            <p class="panel__kosong">Tidak ada data pada periode yang dipilih.</p>
+            <p class="panel__kosong">Tidak ada data pada periode yang dipilih. <a href="tagihan.php">Lihat semua tagihan</a></p>
         <?php else: ?>
             <div class="tabel-wrap">
                 <table class="tabel tabel--tumpuk tabel--keuangan">
@@ -190,8 +211,8 @@ if ($penghuniLogin !== null) {
                                             <span class="tabel__sub"><?= e($t['alasan_pengajuan']) ?></span>
                                         <?php endif; ?>
                                     <?php endif; ?>
-                                    <?php if (!$t['pembayaran_sah_id'] && $t['jumlah'] !== '0.00' && $t['status_pengajuan'] !== 'menunggu'): ?>
-                                        <a class="btn btn-outline btn-sm" href="tagihan.php?ajukan=<?= (int)$t['id'] ?>#pengajuan"><?= $t['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
+                                    <?php if ($dapatDiajukan($t)): ?>
+                                        <a class="btn btn-primary btn-sm" href="tagihan.php?ajukan=<?= (int)$t['id'] ?>#pengajuan"><?= $t['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
                                     <?php elseif ($t['status_pengajuan'] === null): ?>—<?php endif; ?>
                                 </td>
                             </tr>
@@ -202,12 +223,7 @@ if ($penghuniLogin !== null) {
         <?php endif; ?>
     </section>
 
-    <!-- 5. Informasi Pembayaran -->
-    <div class="contact-box">
-        <p>Setelah transfer kepada pemilik, kirim bukti melalui tagihan yang sesuai. Tagihan tetap belum lunas selama bukti menunggu verifikasi Admin.</p>
-        <a href="<?= e($kontak['url']) ?>" class="btn btn-primary"<?= $atributLink ?>>Hubungi Pemilik</a>
-    </div>
-
+    <?php endif; ?>
 <?php endif; ?>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

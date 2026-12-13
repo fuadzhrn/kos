@@ -5,9 +5,9 @@ require_once __DIR__ . '/../data/pengajuan-pembayaran.php'; // juga memuat data 
 $judulHalaman = 'Riwayat Pembayaran';
 $menuAktif    = 'riwayat';
 
-
 $untukAdmin = false;
 [$bulan, $tahun, $pola] = filter_periode_tagihan($_GET);
+$difilter = $bulan !== '' || $tahun !== '';
 $daftarTahun = $penghuniLogin ? tahun_tagihan($penghuniLogin['id']) : [];
 $pengajuanTransfer = $penghuniLogin ? daftar_pengajuan_transfer($penghuniLogin['id'], periode: $pola) : [];
 $riwayatPembayaran = $penghuniLogin ? get_pembayaran_by_penghuni($penghuniLogin['id'], pola: $pola) : [];
@@ -24,44 +24,43 @@ require __DIR__ . '/includes/header.php';
 
 <div class="admin-page-head">
     <h1>Riwayat Pembayaran</h1>
-    <p>Pembayaran sewa yang sudah dicatat Admin dan riwayat pengajuan bukti transfer Anda.</p>
+    <p>Lihat pembayaran yang sudah tercatat dan periksa status bukti transfer Anda.</p>
 </div>
 
-<?php if ($penghuniLogin === null): ?>
+<?php if ($difilter || $riwayatPembayaran || $pengajuanTransfer): ?>
+    <form class="panel toolbar" method="get" action="riwayat.php" role="search" aria-label="Filter riwayat berdasarkan periode tagihan">
+        <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
+        <button class="btn btn-outline" type="submit">Tampilkan</button>
+        <?php if ($difilter): ?><a href="riwayat.php" class="link-more">Semua periode</a><?php endif; ?>
+    </form>
+<?php endif; ?>
 
-    <div class="admin-placeholder">
-        <strong>Belum ada data penghuni</strong>
-        Tidak ada riwayat pembayaran yang bisa ditampilkan saat ini.
-    </div>
-
+<?php if (!$riwayatPembayaran && !$difilter): ?>
+    <section class="panel admin-placeholder">
+        <strong>Belum Ada Riwayat Pembayaran</strong>
+        <p>Riwayat pembayaran akan muncul setelah pembayaran Anda dicatat atau disetujui oleh Admin.</p>
+        <a class="btn btn-primary" href="tagihan.php">Lihat Tagihan</a>
+    </section>
 <?php else: ?>
-
     <section class="panel">
-        <form class="toolbar" method="get" action="riwayat.php" role="search">
-            <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
-            <button class="btn btn-outline" type="submit">Tampilkan</button>
-        </form>
         <div class="panel__head"><h2>Pembayaran Sah</h2></div>
-        <?php if (empty($riwayatPembayaran)): ?>
-            <p class="panel__kosong">Tidak ada data pada periode yang dipilih.</p>
+        <?php if (!$riwayatPembayaran): ?>
+            <p class="panel__kosong">Tidak ada data pada periode yang dipilih. <a href="tagihan.php">Lihat Tagihan</a></p>
         <?php else: ?>
             <div class="tabel-wrap">
                 <table class="tabel tabel--keuangan tabel--tumpuk" id="tabel-riwayat">
                     <thead>
                         <tr>
-                            <th scope="col" class="tabel__no">No</th>
-                            <th scope="col">Tanggal Pembayaran</th>
                             <th scope="col">Periode Tagihan</th>
                             <th scope="col">Jatuh Tempo</th>
-                            <th scope="col">Nomor Kamar</th>
+                            <th scope="col">Tanggal Pembayaran</th>
                             <th scope="col" class="tabel__angka">Nominal</th>
-                            <th scope="col">Metode</th>
                             <th scope="col">Status</th>
                             <th scope="col">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($riwayatPembayaran as $i => $p): ?>
+                        <?php foreach ($riwayatPembayaran as $p): ?>
                             <?php
                             $status = status_tagihan([
                                 'tanggal_bayar' => $p['jumlah_tagihan'] === $p['nominal_dibayar'] ? $p['tanggal_bayar'] : null,
@@ -80,13 +79,12 @@ require __DIR__ . '/includes/header.php';
                             ], JSON_UNESCAPED_UNICODE);
                             ?>
                             <tr>
-                                <td class="tabel__no" data-label="No"><?= $i + 1 ?></td>
-                                <td data-label="Tanggal Pembayaran"><?= e(format_tanggal($p['tanggal_bayar'])) ?></td>
-                                <td data-label="Periode Tagihan"><?= e(format_periode($p['periode_tagihan'])) ?></td>
+                                <td data-label="Periode Tagihan"><?= e(format_periode($p['periode_tagihan'])) ?>
+                                    <span class="tabel__sub">Kamar <?= e($p['nomor_kamar']) ?></span>
+                                </td>
                                 <td data-label="Jatuh Tempo"><?= e(format_tanggal($p['jatuh_tempo'])) ?></td>
-                                <td data-label="Nomor Kamar">Kamar <?= e($p['nomor_kamar']) ?></td>
+                                <td data-label="Tanggal Pembayaran"><?= e(format_tanggal($p['tanggal_bayar'])) ?></td>
                                 <td class="tabel__angka" data-label="Nominal"><?= e(format_rupiah($p['nominal_dibayar'])) ?></td>
-                                <td data-label="Metode"><?= e(label_metode_pembayaran($p['metode'])) ?></td>
                                 <td data-label="Status"><span class="badge badge--<?= e($status) ?>"><?= e(label_status_tagihan($status)) ?></span></td>
                                 <td data-label="Aksi">
                                     <a href="riwayat.php?lihat=<?= (int) $p['id'] ?>#modal-detail-pembayaran" class="btn btn-outline btn-sm"
@@ -102,7 +100,13 @@ require __DIR__ . '/includes/header.php';
 
 <?php endif; ?>
 
-<?php if ($penghuniLogin): ?>
+<?php if (!$pengajuanTransfer && !$difilter): ?>
+    <section class="panel admin-placeholder">
+        <strong>Belum Ada Pengajuan Pembayaran</strong>
+        <p>Untuk melakukan pembayaran, buka menu Tagihan lalu pilih Ajukan Pembayaran.</p>
+        <?php if ($riwayatPembayaran): ?><a class="btn btn-outline" href="tagihan.php">Lihat Tagihan</a><?php endif; ?>
+    </section>
+<?php else: ?>
     <?php require __DIR__ . '/../includes/daftar-pengajuan-transfer.php'; ?>
 <?php endif; ?>
 
