@@ -7,19 +7,10 @@ $menuAktif    = 'riwayat';
 
 
 $untukAdmin = false;
-$pengajuanTransfer = $penghuniLogin ? daftar_pengajuan_transfer($penghuniLogin['id']) : [];
-$riwayatPembayaran = $penghuniLogin ? get_pembayaran_by_penghuni($penghuniLogin['id']) : [];
-
-// Pilihan filter Bulan & Tahun diambil dari data riwayat itu sendiri (tidak hardcode).
-$daftarBulan = [];
-$daftarTahun = [];
-foreach ($riwayatPembayaran as $p) {
-    [$tahun, $bulan] = explode('-', $p['periode_tagihan']);
-    $daftarBulan[(int) $bulan] = nama_bulan((int) $bulan);
-    $daftarTahun[$tahun] = $tahun;
-}
-ksort($daftarBulan);
-krsort($daftarTahun);
+[$bulan, $tahun, $pola] = filter_periode_tagihan($_GET);
+$daftarTahun = $penghuniLogin ? tahun_tagihan($penghuniLogin['id']) : [];
+$pengajuanTransfer = $penghuniLogin ? daftar_pengajuan_transfer($penghuniLogin['id'], periode: $pola) : [];
+$riwayatPembayaran = $penghuniLogin ? get_pembayaran_by_penghuni($penghuniLogin['id'], pola: $pola) : [];
 
 // Detail pembayaran (hanya tampilan), dibuka lewat ?lihat=ID -- sama seperti admin/pembayaran.php.
 $detailId         = filter_input(INPUT_GET, 'lihat', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -46,40 +37,22 @@ require __DIR__ . '/includes/header.php';
 <?php else: ?>
 
     <section class="panel">
+        <form class="toolbar" method="get" action="riwayat.php" role="search">
+            <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
+            <button class="btn btn-outline" type="submit">Tampilkan</button>
+        </form>
+        <div class="panel__head"><h2>Pembayaran Sah</h2></div>
         <?php if (empty($riwayatPembayaran)): ?>
-            <p class="panel__kosong">Belum ada riwayat pembayaran.</p>
+            <p class="panel__kosong">Tidak ada data pada periode yang dipilih.</p>
         <?php else: ?>
-            <form class="toolbar" role="search" aria-label="Filter riwayat pembayaran" data-filter-tabel="tabel-riwayat" data-filter-satuan="pembayaran">
-                <div class="filter-field">
-                    <label for="filter-bulan">Bulan</label>
-                    <select id="filter-bulan" name="bulan" class="form-control">
-                        <option value="semua">Semua Bulan</option>
-                        <?php foreach ($daftarBulan as $nomor => $nama): ?>
-                            <option value="<?= $nomor ?>"><?= e($nama) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="filter-field">
-                    <label for="filter-tahun">Tahun</label>
-                    <select id="filter-tahun" name="tahun" class="form-control">
-                        <option value="semua">Semua Tahun</option>
-                        <?php foreach ($daftarTahun as $tahun): ?>
-                            <option value="<?= e($tahun) ?>"><?= e($tahun) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <p class="filter-info" aria-live="polite" data-filter-info>
-                    Menampilkan <?= count($riwayatPembayaran) ?> dari <?= count($riwayatPembayaran) ?> pembayaran
-                </p>
-            </form>
-
             <div class="tabel-wrap">
-                <table class="tabel tabel--lebar" id="tabel-riwayat">
+                <table class="tabel tabel--keuangan tabel--tumpuk" id="tabel-riwayat">
                     <thead>
                         <tr>
                             <th scope="col" class="tabel__no">No</th>
                             <th scope="col">Tanggal Pembayaran</th>
                             <th scope="col">Periode Tagihan</th>
+                            <th scope="col">Jatuh Tempo</th>
                             <th scope="col">Nomor Kamar</th>
                             <th scope="col" class="tabel__angka">Nominal</th>
                             <th scope="col">Metode</th>
@@ -90,7 +63,6 @@ require __DIR__ . '/includes/header.php';
                     <tbody>
                         <?php foreach ($riwayatPembayaran as $i => $p): ?>
                             <?php
-                            [$tahunBaris, $bulanBaris] = explode('-', $p['periode_tagihan']);
                             $status = status_tagihan([
                                 'tanggal_bayar' => $p['jumlah_tagihan'] === $p['nominal_dibayar'] ? $p['tanggal_bayar'] : null,
                                 'jatuh_tempo' => $p['jatuh_tempo'],
@@ -100,16 +72,18 @@ require __DIR__ . '/includes/header.php';
                                 'nomor_kamar'             => $p['nomor_kamar'],
                                 'periode_tampil'          => format_periode($p['periode_tagihan']),
                                 'tanggal_tampil'          => format_tanggal($p['tanggal_bayar']),
+                                'tempo_tampil'            => format_tanggal($p['jatuh_tempo']),
                                 'nominal_tagihan_tampil'  => format_rupiah($p['jumlah_tagihan']),
                                 'nominal_dibayar_tampil'  => format_rupiah($p['nominal_dibayar']),
                                 'metode_tampil'           => label_metode_pembayaran($p['metode']),
                                 'keterangan'              => $p['keterangan'],
                             ], JSON_UNESCAPED_UNICODE);
                             ?>
-                            <tr data-baris data-bulan="<?= (int) $bulanBaris ?>" data-tahun="<?= e($tahunBaris) ?>">
+                            <tr>
                                 <td class="tabel__no" data-label="No"><?= $i + 1 ?></td>
                                 <td data-label="Tanggal Pembayaran"><?= e(format_tanggal($p['tanggal_bayar'])) ?></td>
                                 <td data-label="Periode Tagihan"><?= e(format_periode($p['periode_tagihan'])) ?></td>
+                                <td data-label="Jatuh Tempo"><?= e(format_tanggal($p['jatuh_tempo'])) ?></td>
                                 <td data-label="Nomor Kamar">Kamar <?= e($p['nomor_kamar']) ?></td>
                                 <td class="tabel__angka" data-label="Nominal"><?= e(format_rupiah($p['nominal_dibayar'])) ?></td>
                                 <td data-label="Metode"><?= e(label_metode_pembayaran($p['metode'])) ?></td>
@@ -120,9 +94,6 @@ require __DIR__ . '/includes/header.php';
                                 </td>
                             </tr>
                         <?php endforeach; ?>
-                        <tr class="tabel__kosong" data-filter-kosong hidden>
-                            <td colspan="8">Tidak ada pembayaran yang sesuai dengan filter.</td>
-                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -147,6 +118,7 @@ require __DIR__ . '/includes/header.php';
         </p>
         <dl class="info-tabel info-tabel--panel" data-detail-isi <?= !($detailBuka && $detailPembayaran !== null) ? 'hidden' : '' ?>>
             <div><dt>Periode Tagihan</dt><dd data-detail-periode><?= $detailPembayaran ? e(format_periode($detailPembayaran['periode_tagihan'])) : '' ?></dd></div>
+            <div><dt>Jatuh Tempo</dt><dd data-detail-tempo><?= e(format_tanggal($detailPembayaran['jatuh_tempo'] ?? null)) ?></dd></div>
             <div><dt>Nomor Kamar</dt><dd data-detail-kamar><?= $detailPembayaran ? 'Kamar ' . e($detailPembayaran['nomor_kamar']) : '' ?></dd></div>
             <div><dt>Nominal Tagihan</dt><dd data-detail-nominal-tagihan><?= $detailPembayaran ? e(format_rupiah($detailPembayaran['jumlah_tagihan'])) : '' ?></dd></div>
             <div><dt>Tanggal Pembayaran</dt><dd data-detail-tanggal><?= $detailPembayaran ? e(format_tanggal($detailPembayaran['tanggal_bayar'])) : '' ?></dd></div>

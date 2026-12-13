@@ -37,7 +37,7 @@ function daftar_pengajuan_transfer(?int $penghuniId, string $status = '', string
         $params[] = $status;
     }
     if ($periode !== null) {
-        $filter[] = 't.periode=?';
+        $filter[] = 't.periode LIKE ?';
         $params[] = $periode;
     }
     if ($cari !== '') {

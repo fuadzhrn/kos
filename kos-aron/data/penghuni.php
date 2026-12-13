@@ -136,6 +136,7 @@ function simpan_penghuni(?int $id, array $nilai, string $password, int $adminId,
                 throw new DomainException('Pilih kamar dan isi tanggal masuk yang sudah berlangsung.');
             }
             if (!preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', $nilai['harga_sewa_disepakati']) ||
+                (float)$nilai['harga_sewa_disepakati'] <= 0 ||
                 !filter_var($nilai['hari_jatuh_tempo'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 31]])) {
                 throw new DomainException('Periksa harga sewa dan hari jatuh tempo (1–31).');
             }
@@ -156,6 +157,9 @@ function simpan_penghuni(?int $id, array $nilai, string $password, int $adminId,
             $stmt = $db->prepare('INSERT INTO penyewaan (penghuni_id,kamar_id,tanggal_masuk,harga_sewa_disepakati,hari_jatuh_tempo,dibuat_oleh)
                 VALUES (?,?,?,?,?,?)');
             $stmt->execute([$id,$kamarId,$tanggal,$nilai['harga_sewa_disepakati'],$nilai['hari_jatuh_tempo'],$adminId]);
+            $sewaId = (int)$db->lastInsertId();
+            require_once __DIR__ . '/tagihan.php';
+            buat_tagihan_pertama($db, $sewaId, $tanggal, $adminId);
         }
         if ($pemesananId === null) {
             $db->commit();

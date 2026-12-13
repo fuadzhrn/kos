@@ -33,7 +33,7 @@ if (!$p) {
                 $form['identitas_terverifikasi'] = ($_POST['identitas_terverifikasi'] ?? null) === '1' ? '1' : '';
                 $form['password'] = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
                 aktifkan_pemesanan($id, $form, $admin['id']);
-                $pesan = 'Penyewaan aktif berhasil dibuat dan terhubung ke pemesanan ini.';
+                $pesan = 'Penyewaan aktif dan tagihan pertama sudah tersedia di akun penghuni.';
             } elseif (in_array($aksi, ['setujui', 'tolak', 'batalkan'], true)) {
                 keputusan_pemesanan($id, $aksi, $nilai['catatan_admin'], $admin['id']);
                 $pesan = match ($aksi) {
@@ -116,7 +116,8 @@ require __DIR__ . '/includes/header.php';
     <?php if ($siapAktif): ?>
         <section class="panel form-panel">
             <h2>Proses Menjadi Penghuni</h2>
-            <form method="post" data-konfirmasi="Aktifkan penyewaan sesuai tanggal, harga, dan hari jatuh tempo yang telah diperiksa?">
+            <p class="teks-catatan">Aktivasi membuat tagihan pertama. Jika hari jatuh tempo sudah lewat saat masuk, periode pertama dimulai bulan berikutnya.</p>
+            <form method="post" data-konfirmasi="Aktifkan penyewaan dan buat tagihan pertama sesuai data sewa ini?">
                 <?= csrf_field() ?>
                 <input type="hidden" name="aksi" value="aktifkan">
                 <div class="form-grid form-grid--2">
@@ -156,7 +157,7 @@ require __DIR__ . '/includes/header.php';
                     <div class="form-group">
                         <label for="harga">Harga sewa disepakati per bulan (Rp)</label>
                         <input class="form-control" type="number" id="harga" name="harga_sewa_disepakati" required
-                               min="0" max="9999999999.99" step="0.01" value="<?= e($nilai['harga_sewa_disepakati']) ?>">
+                               min="0.01" max="9999999999.99" step="0.01" value="<?= e($nilai['harga_sewa_disepakati']) ?>">
                     </div>
                     <div class="form-group">
                         <label for="tempo">Hari jatuh tempo setiap bulan</label>

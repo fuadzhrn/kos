@@ -7,8 +7,11 @@ $menuAktif    = 'tagihan';
 
 
 
-$tagihanBerjalan = $penghuniLogin ? get_tagihan_berjalan($penghuniLogin['id']) : null;
-$riwayatTagihan  = $penghuniLogin ? get_tagihan_by_penghuni($penghuniLogin['id']) : [];
+[$bulan, $tahun, $pola] = filter_periode_tagihan($_GET);
+$daftarTahun = $penghuniLogin ? tahun_tagihan($penghuniLogin['id']) : [];
+$riwayatTagihan = $penghuniLogin ? get_tagihan_by_penghuni($penghuniLogin['id'], $pola) : [];
+$tanpaFilter = $bulan === '' && $tahun === '';
+$tagihanBerjalan = $penghuniLogin && $tanpaFilter ? get_tagihan_berjalan($penghuniLogin['id'], true) : null;
 
 $ajukan = filter_input(INPUT_GET, 'ajukan', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
 $pilihan = $ajukan ? (array_column($riwayatTagihan, null, 'id')[$ajukan] ?? null) : null;
@@ -65,7 +68,8 @@ if ($penghuniLogin !== null) {
         <h2>Ajukan Pembayaran</h2>
         <dl class="info-tabel info-tabel--panel">
             <div><dt>Nomor tagihan</dt><dd>#<?= (int)$pilihan['id'] ?></dd></div>
-            <div><dt>Periode pembayaran</dt><dd><?= e(format_periode($pilihan['periode'])) ?></dd></div>
+            <div><dt>Jatuh tempo</dt><dd><?= e(format_tanggal($pilihan['jatuh_tempo'])) ?></dd></div>
+            <div><dt>Periode tagihan</dt><dd><?= e(format_periode($pilihan['periode'])) ?></dd></div>
             <div><dt>Nomor kamar</dt><dd><?= e($pilihan['nomor_kamar']) ?></dd></div>
             <div><dt>Nominal tagihan</dt><dd><?= e(format_rupiah($pilihan['jumlah'])) ?></dd></div>
         </dl>
@@ -95,14 +99,11 @@ if ($penghuniLogin !== null) {
 
 <?php else: ?>
 
-    <!-- 2. Tagihan Bulan Berjalan -->
+    <?php if ($tagihanBerjalan): ?>
     <section class="panel">
         <div class="panel__head">
-            <h2>Tagihan Bulan Berjalan</h2>
+            <h2>Tagihan <?= e(format_periode($tagihanBerjalan['periode'])) ?></h2>
         </div>
-        <?php if ($tagihanBerjalan === null): ?>
-            <p class="panel__kosong">Belum ada tagihan untuk bulan ini.</p>
-        <?php else: ?>
             <dl class="info-tabel info-tabel--panel">
                 <div>
                     <dt>Periode Tagihan</dt>
@@ -121,6 +122,10 @@ if ($penghuniLogin !== null) {
                     <dd><?= e(format_tanggal($tagihanBerjalan['jatuh_tempo'])) ?></dd>
                 </div>
                 <div>
+                    <dt>Tanggal Bayar</dt>
+                    <dd><?= e(format_tanggal($tagihanBerjalan['tanggal_bayar'])) ?></dd>
+                </div>
+                <div>
                     <dt>Status Pembayaran</dt>
                     <dd>
                         <span class="badge badge--<?= e($tagihanBerjalan['status']) ?>"><?= e(label_status_tagihan($tagihanBerjalan['status'])) ?></span>
@@ -131,31 +136,35 @@ if ($penghuniLogin !== null) {
                         <?php if (!$tagihanBerjalan['pembayaran_sah_id'] && $tagihanBerjalan['jumlah'] !== '0.00' && $tagihanBerjalan['status_pengajuan'] !== 'menunggu'): ?>
                             <a class="btn btn-outline btn-sm" href="tagihan.php?ajukan=<?= (int)$tagihanBerjalan['id'] ?>#pengajuan"><?= $tagihanBerjalan['status_pengajuan'] === 'ditolak' ? 'Ajukan Ulang Pembayaran' : 'Ajukan Pembayaran' ?></a>
                         <?php endif; ?>
-                        <?php if ($tagihanBerjalan['status'] === 'lunas'): ?>
-                            <span class="tabel__sub">Dibayar <?= e(format_tanggal($tagihanBerjalan['tanggal_bayar'])) ?></span>
+                        <?php if ($tagihanBerjalan['status_pengajuan'] === 'ditolak' && $tagihanBerjalan['alasan_pengajuan'] !== null): ?>
+                            <span class="tabel__sub"><?= e($tagihanBerjalan['alasan_pengajuan']) ?></span>
                         <?php endif; ?>
                     </dd>
                 </div>
             </dl>
-        <?php endif; ?>
     </section>
-
-    <!-- 3. Riwayat Tagihan -->
+    <?php endif; ?>
     <section class="panel">
         <div class="panel__head">
             <h2>Riwayat Tagihan</h2>
         </div>
+        <form class="toolbar" method="get" action="tagihan.php" role="search">
+            <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
+            <button type="submit" class="btn btn-outline">Tampilkan</button>
+        </form>
         <?php if (empty($riwayatTagihan)): ?>
-            <p class="panel__kosong">Belum ada riwayat tagihan.</p>
+            <p class="panel__kosong">Tidak ada data pada periode yang dipilih.</p>
         <?php else: ?>
             <div class="tabel-wrap">
-                <table class="tabel tabel--tumpuk">
+                <table class="tabel tabel--tumpuk tabel--keuangan">
                     <thead>
                         <tr>
                             <th scope="col" class="tabel__no">No</th>
-                            <th scope="col">Periode</th>
+                            <th scope="col">Periode Tagihan</th>
+                            <th scope="col">Kamar</th>
                             <th scope="col" class="tabel__angka">Nominal</th>
                             <th scope="col">Jatuh Tempo</th>
+                            <th scope="col">Tanggal Bayar</th>
                             <th scope="col">Status</th>
                             <th scope="col">Pengajuan transfer</th>
                         </tr>
@@ -165,13 +174,12 @@ if ($penghuniLogin !== null) {
                             <tr>
                                 <td class="tabel__no" data-label="No"><?= $i + 1 ?></td>
                                 <td data-label="Periode"><?= e(format_periode($t['periode'])) ?></td>
+                                <td data-label="Kamar"><?= e($t['nomor_kamar']) ?></td>
                                 <td data-label="Nominal" class="tabel__angka"><?= e(format_rupiah($t['jumlah'])) ?></td>
                                 <td data-label="Jatuh Tempo"><?= e(format_tanggal($t['jatuh_tempo'])) ?></td>
+                                <td data-label="Tanggal Bayar"><?= e(format_tanggal($t['tanggal_bayar'])) ?></td>
                                 <td data-label="Status">
                                     <span class="badge badge--<?= e($t['status']) ?>"><?= e(label_status_tagihan($t['status'])) ?></span>
-                                    <?php if ($t['status'] === 'lunas'): ?>
-                                        <span class="tabel__sub">Dibayar <?= e(format_tanggal($t['tanggal_bayar'])) ?></span>
-                                    <?php endif; ?>
                                 </td>
                                 <td data-label="Pengajuan transfer">
 

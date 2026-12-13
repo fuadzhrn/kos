@@ -66,9 +66,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $semua = get_semua_tagihan();
 $totalTagihan = count($semua);
-$daftarTahun = array_unique(array_map(fn ($t) => substr($t['periode'], 0, 4), $semua));
-$filter = [];
-foreach (['cari', 'bulan', 'tahun', 'status'] as $nama) {
+[$bulan, $tahun] = filter_periode_tagihan($_GET);
+$daftarTahun = tahun_tagihan();
+$filter = compact('bulan', 'tahun');
+foreach (['cari', 'status'] as $nama) {
     $filter[$nama] = is_string($_GET[$nama] ?? null) ? trim($_GET[$nama]) : '';
 }
 $dekat = ($_GET['tempo'] ?? '') === 'dekat';
@@ -107,32 +108,12 @@ require __DIR__ . '/includes/header.php';
 <?php if ($galat && !$modal): ?><p class="notice notice--galat" role="alert"><?= e($galat) ?></p><?php endif; ?>
 
 <section class="panel">
-    <?php if ($totalTagihan === 0): ?>
-        <p class="panel__kosong">Belum ada data tagihan.</p>
-    <?php else: ?>
         <form class="toolbar" role="search" aria-label="Filter data tagihan" method="get" action="tagihan.php">
             <div class="filter-field filter-field--cari">
                 <label for="cari-tagihan">Cari nama penghuni</label>
                 <input type="search" id="cari-tagihan" name="cari" class="form-control" value="<?= e($filter['cari']) ?>">
             </div>
-            <div class="filter-field">
-                <label for="filter-bulan">Bulan</label>
-                <select id="filter-bulan" name="bulan" class="form-control">
-                    <option value="">Semua bulan</option>
-                    <?php for ($b = 1; $b <= 12; $b++): $kode = sprintf('%02d', $b); ?>
-                        <option value="<?= $kode ?>" <?= $filter['bulan'] === $kode ? 'selected' : '' ?>><?= e(nama_bulan($b)) ?></option>
-                    <?php endfor; ?>
-                </select>
-            </div>
-            <div class="filter-field">
-                <label for="filter-tahun">Tahun</label>
-                <select id="filter-tahun" name="tahun" class="form-control">
-                    <option value="">Semua tahun</option>
-                    <?php foreach ($daftarTahun as $tahun): ?>
-                        <option <?= $filter['tahun'] === $tahun ? 'selected' : '' ?>><?= e($tahun) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
+            <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
             <div class="filter-field">
                 <label for="filter-status">Status pembayaran</label>
                 <select id="filter-status" name="status" class="form-control">
@@ -148,7 +129,7 @@ require __DIR__ . '/includes/header.php';
             <p class="filter-info">Menampilkan <?= count($daftarTagihan) ?> dari <?= $totalTagihan ?> tagihan</p>
         </form>
         <div class="tabel-wrap">
-            <table class="tabel tabel--lebar" id="tabel-tagihan">
+            <table class="tabel tabel--keuangan" id="tabel-tagihan">
                 <thead>
                     <tr>
                         <th scope="col" class="tabel__no">No</th>
@@ -157,6 +138,7 @@ require __DIR__ . '/includes/header.php';
                         <th scope="col">Periode Tagihan</th>
                         <th scope="col" class="tabel__angka">Nominal</th>
                         <th scope="col">Jatuh Tempo</th>
+                        <th scope="col">Tanggal Bayar</th>
                         <th scope="col">Status</th>
                         <th scope="col">Aksi</th>
                     </tr>
@@ -170,11 +152,9 @@ require __DIR__ . '/includes/header.php';
                             <td><?= e(format_periode($t['periode'])) ?></td>
                             <td class="tabel__angka"><?= e(format_rupiah($t['jumlah'])) ?></td>
                             <td><?= e(format_tanggal($t['jatuh_tempo'])) ?></td>
+                            <td><?= e(format_tanggal($t['tanggal_bayar'])) ?></td>
                             <td>
                                 <span class="badge badge--<?= e($t['status']) ?>"><?= e(label_status_tagihan($t['status'])) ?></span>
-                                <?php if ($t['status'] === 'lunas'): ?>
-                                    <span class="tabel__sub">Dibayar <?= e(format_tanggal($t['tanggal_bayar'])) ?></span>
-                                <?php endif; ?>
                             </td>
                             <td>
                                 <details>
@@ -189,12 +169,11 @@ require __DIR__ . '/includes/header.php';
                         </tr>
                     <?php endforeach; ?>
                     <?php if (!$daftarTagihan): ?>
-                        <tr class="tabel__kosong"><td colspan="8">Tidak ada tagihan yang sesuai dengan filter.</td></tr>
+                        <tr class="tabel__kosong"><td colspan="9">Tidak ada data pada periode yang dipilih.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
         </div>
-    <?php endif; ?>
 </section>
 
 <?php if ($modal): ?>

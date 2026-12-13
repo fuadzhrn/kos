@@ -77,7 +77,7 @@ require __DIR__ . '/includes/header.php';
     </dl>
 
     <?php if (empty($tagihanBaru)): ?>
-        <p class="panel__kosong">Belum ada data tagihan.</p>
+        <p class="panel__kosong">Tidak ada data pada periode yang dipilih.</p>
     <?php else: ?>
         <div class="tabel-wrap">
         <table class="tabel tabel--tumpuk">

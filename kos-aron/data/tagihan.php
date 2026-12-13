@@ -58,10 +58,10 @@ function get_tagihan_by_id(int $id): ?array
 }
 
 /** Semua tagihan milik satu penghuni, periode terbaru di atas. */
-function get_tagihan_by_penghuni(int $penghuniId): array
+function get_tagihan_by_penghuni(int $penghuniId, string $pola = '%'): array
 {
-    $stmt = koneksi_database()->prepare(SQL_RIWAYAT_TAGIHAN . ' WHERE s.penghuni_id = ? ORDER BY t.periode DESC, t.id DESC');
-    $stmt->execute([$penghuniId]);
+    $stmt = koneksi_database()->prepare(SQL_RIWAYAT_TAGIHAN . ' WHERE s.penghuni_id = ? AND t.periode LIKE ? ORDER BY t.periode DESC, t.id DESC');
+    $stmt->execute([$penghuniId, $pola]);
     return array_map('lengkapi_tagihan', $stmt->fetchAll());
 }
 
@@ -73,6 +73,7 @@ function get_tagihan_berjalan(int $penghuniId, bool $sertakanTerbaru = false): ?
     $params = [$penghuniId,$periode];
     if ($sertakanTerbaru) {
         $sql .= " ORDER BY (s.status='aktif' AND t.periode=?) DESC,
+            (s.status='aktif') DESC,
             (pb.id IS NULL AND t.periode<=?) DESC, (t.periode<=?) DESC,
             CASE WHEN t.periode>? THEN t.periode END ASC, t.periode DESC,t.id DESC LIMIT 1";
         array_push($params, $periode, $periode, $periode);
@@ -94,10 +95,45 @@ function get_tagihan_belum_lunas(): array
     return array_values(array_filter(get_semua_tagihan(), fn ($t) => $t['status'] !== 'lunas'));
 }
 
-/** Daftar periode yang memiliki tagihan, terbaru di atas (untuk filter). */
+/** Kalender lengkap, termasuk tahun berjalan dan tahun tanpa transaksi bulan tertentu. */
+function tahun_tagihan(?int $penghuniId = null): array
+{
+    $sql = 'SELECT DISTINCT LEFT(t.periode,4) FROM tagihan t';
+    if ($penghuniId !== null) {
+        $sql .= ' JOIN penyewaan s ON s.id=t.penyewaan_id WHERE s.penghuni_id=?';
+    }
+    $stmt = koneksi_database()->prepare($sql);
+    $stmt->execute($penghuniId === null ? [] : [$penghuniId]);
+    $tahun = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    $tahun[] = substr(tanggal_hari_ini(), 0, 4);
+    rsort($tahun);
+    return array_unique($tahun);
+}
+
 function daftar_periode_tagihan(): array
 {
-    return koneksi_database()->query('SELECT DISTINCT periode FROM tagihan ORDER BY periode DESC')->fetchAll(PDO::FETCH_COLUMN);
+    $periode = [];
+    foreach (tahun_tagihan() as $tahun) {
+        for ($bulan = 12; $bulan >= 1; $bulan--) {
+            $periode[] = sprintf('%s-%02d', $tahun, $bulan);
+        }
+    }
+    return $periode;
+}
+
+function filter_periode_tagihan(array $input): array
+{
+    $tahun = $input['tahun'] ?? '';
+    $bulan = $input['bulan'] ?? '';
+    $lama = $input['periode_pengajuan'] ?? $input['periode'] ?? '';
+    if (!isset($input['tahun'], $input['bulan']) && is_string($lama)
+        && preg_match('/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/D', $lama)) {
+        [$tahun, $bulan] = explode('-', $lama);
+    }
+    $tahun = is_string($tahun) && preg_match('/^[1-9][0-9]{3}$/D', $tahun) ? $tahun : '';
+    $bulan = is_string($bulan) && preg_match('/^(0?[1-9]|1[0-2])$/D', $bulan) ? sprintf('%02d', $bulan) : '';
+    $pola = ($tahun ?: '____') . '-' . ($bulan ?: '__');
+    return [$bulan, $tahun, $pola];
 }
 
 /** Satu periode kalender MySQL, misalnya 2026-11. */
@@ -153,6 +189,32 @@ function calon_tagihan(string $periode, ?int $sewaId = null, bool $kunci = false
     return $hasil;
 }
 
+function siapkan_insert_tagihan(PDO $db): PDOStatement
+{
+    return $db->prepare('INSERT INTO tagihan (penyewaan_id, periode, jumlah, jatuh_tempo, keterangan, dibuat_oleh)
+        VALUES (?, ?, ?, ?, ?, ?)');
+}
+
+/** Ikut transaksi aktivasi. Gunakan bulan berikutnya bila tempo bulan masuk sudah lewat. */
+function buat_tagihan_pertama(PDO $db, int $sewaId, string $tanggalMasuk, int $adminId): void
+{
+    if (!$db->inTransaction()) {
+        throw new LogicException('Tagihan pertama memerlukan transaksi aktivasi.');
+    }
+    $periode = substr($tanggalMasuk, 0, 7);
+    $calon = calon_tagihan($periode, $sewaId, true)[0] ?? null;
+    if ($calon === null) {
+        $periode = (new DateTimeImmutable($periode . '-01'))->modify('+1 month')->format('Y-m');
+        $calon = calon_tagihan($periode, $sewaId, true)[0] ?? null;
+    }
+    if (!$calon) {
+        throw new DomainException('Tagihan pertama gagal dibuat. Periksa tanggal mulai dan jatuh tempo sewa.');
+    }
+    if (!$calon['sudah_ada']) {
+        siapkan_insert_tagihan($db)->execute([$sewaId, $periode, $calon['jumlah'], $calon['jatuh_tempo'], null, $adminId]);
+    }
+}
+
 /** Hanya baris dalam pratinjau sesi yang boleh dibuat. Kegagalan SQL membatalkan seluruh transaksi. */
 function konfirmasi_tagihan(array $pratinjau, int $adminId): array
 {
@@ -164,8 +226,7 @@ function konfirmasi_tagihan(array $pratinjau, int $adminId): array
     $hasil['dilewati'] = count($baris) - count($baru);
     try {
         $db->beginTransaction();
-        $insert = $db->prepare('INSERT INTO tagihan (penyewaan_id, periode, jumlah, jatuh_tempo, keterangan, dibuat_oleh)
-            VALUES (?, ?, ?, ?, ?, ?)');
+        $insert = siapkan_insert_tagihan($db);
         foreach ($baru as $lama) {
             $sekarang = calon_tagihan($pratinjau['periode'], $lama['penyewaan_id'], true)[0] ?? null;
             if ($sekarang !== null && $sekarang['sudah_ada']) {
@@ -201,7 +262,7 @@ function konfirmasi_tagihan(array $pratinjau, int $adminId): array
 }
 
 /** Semua faktur pada periode tagihan, termasuk riwayat sewa selesai. Ikatan unik mencegah penghitungan ganda. */
-function ringkasan_tagihan_periode(?string $periode = null, ?string $akhir = null, ?int $penghuniId = null): array
+function ringkasan_tagihan_periode(?string $periode = null, ?string $akhir = null, ?int $penghuniId = null, ?string $pola = null): array
 {
     $sql = "SELECT COUNT(*) jumlah, COUNT(CASE WHEN s.status='aktif' THEN 1 END) jumlah_aktif,
         COALESCE(SUM(t.jumlah),0) total, COUNT(pb.id) jumlah_bayar, COALESCE(SUM(pb.nominal_dibayar),0) total_bayar,
@@ -217,6 +278,10 @@ function ringkasan_tagihan_periode(?string $periode = null, ?string $akhir = nul
     if ($periode !== null) {
         $sql .= ' AND t.periode BETWEEN ? AND ?';
         array_push($params, $periode, $akhir ?? $periode);
+    }
+    if ($pola !== null) {
+        $sql .= ' AND t.periode LIKE ?';
+        $params[] = $pola;
     }
     if ($penghuniId !== null) {
         $sql .= ' AND s.penghuni_id=?';

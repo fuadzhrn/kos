@@ -1,19 +1,16 @@
 <?php
 require_once __DIR__ . '/pembayaran.php';
 
-/** Batas periode inklusif. Pembayaran mengikuti periode tagihan pada faktur. */
-function data_laporan(?string $awal, ?string $akhir, string $tanggalKamar): array
+/** Ringkasan dan daftar mencakup tagihan lunas maupun belum lunas pada periode yang sama. */
+function data_laporan(string $pola, string $tanggalKamar): array
 {
     $db = koneksi_database();
-    $filter = $awal === null ? '' : ' AND t.periode BETWEEN ? AND ?';
-    $parameter = $awal === null ? [] : [$awal, $akhir];
     $db->beginTransaction();
     try {
-        $ringkasan = ringkasan_tagihan_periode($awal, $akhir);
-        $stmt = $db->prepare(SQL_RIWAYAT_PEMBAYARAN . " WHERE pb.status = 'sah' AND pb.nominal_dibayar = t.jumlah"
-            . $filter . ' ORDER BY pb.tanggal_bayar DESC, pb.id DESC');
-        $stmt->execute($parameter);
-        $pembayaran = $stmt->fetchAll();
+        $ringkasan = ringkasan_tagihan_periode(pola: $pola);
+        $stmt = $db->prepare(SQL_RIWAYAT_TAGIHAN . ' WHERE t.periode LIKE ? ORDER BY t.periode DESC, k.nomor, t.id');
+        $stmt->execute([$pola]);
+        $tagihan = array_map('lengkapi_tagihan', $stmt->fetchAll());
 
         // Pada hari pindah, penyewa yang mulai paling akhir mewakili kamar itu.
         $stmt = $db->prepare("WITH hunian AS (
@@ -32,7 +29,7 @@ function data_laporan(?string $awal, ?string $akhir, string $tanggalKamar): arra
         $stmt->execute([$tanggalKamar, $tanggalKamar, $tanggalKamar, tanggal_hari_ini(), $tanggalKamar, $tanggalKamar]);
         $kamar = $stmt->fetchAll();
         $db->commit();
-        return [$ringkasan, $pembayaran, $kamar];
+        return [$ringkasan, $tagihan, $kamar];
     } catch (Throwable $e) {
         $db->rollBack();
         throw $e;

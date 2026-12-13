@@ -13,10 +13,23 @@ function daftar_metode_pembayaran(): array
     return ['tunai' => 'Tunai', 'transfer' => 'Transfer'];
 }
 
-function get_semua_pembayaran(bool $termasukBatal = false): array
+function get_semua_pembayaran(bool $termasukBatal = false, string $pola = '%', string $cari = '', bool $hanyaBatal = false): array
 {
-    $filter = $termasukBatal ? '' : " WHERE pb.status = 'sah'";
-    return koneksi_database()->query(SQL_RIWAYAT_PEMBAYARAN . $filter . ' ORDER BY pb.tanggal_bayar DESC, pb.id DESC')->fetchAll();
+    $sql = SQL_RIWAYAT_PEMBAYARAN . ' WHERE t.periode LIKE ?';
+    $params = [$pola];
+    if ($hanyaBatal) {
+        $sql .= " AND pb.status='dibatalkan'";
+    } elseif (!$termasukBatal) {
+        $sql .= " AND pb.status='sah' AND pb.nominal_dibayar=t.jumlah";
+    }
+    if ($cari !== '') {
+        $sql .= ' AND (LOCATE(?,p.nama)>0 OR LOCATE(?,k.nomor)>0 OR t.id=?)';
+        $nomor = ltrim($cari, '#');
+        array_push($params, $cari, $cari, ctype_digit($nomor) ? $nomor : 0);
+    }
+    $stmt = koneksi_database()->prepare($sql . ' ORDER BY pb.tanggal_bayar DESC, pb.id DESC');
+    $stmt->execute($params);
+    return $stmt->fetchAll();
 }
 
 function get_pembayaran_by_id(int $id, bool $termasukBatal = false): ?array
@@ -34,12 +47,14 @@ function get_detail_pembayaran_penghuni(int $id, int $penghuniId): ?array
     return $stmt->fetch() ?: null;
 }
 
-function get_pembayaran_by_penghuni(int $penghuniId, int $batas = PHP_INT_MAX): array
+function get_pembayaran_by_penghuni(int $penghuniId, int $batas = PHP_INT_MAX, string $pola = '%'): array
 {
     $stmt = koneksi_database()->prepare(SQL_RIWAYAT_PEMBAYARAN . " WHERE s.penghuni_id = ? AND pb.status = 'sah'
+        AND pb.nominal_dibayar=t.jumlah AND t.periode LIKE ?
         ORDER BY pb.tanggal_bayar DESC, pb.id DESC LIMIT ?");
     $stmt->bindValue(1, $penghuniId, PDO::PARAM_INT);
-    $stmt->bindValue(2, $batas, PDO::PARAM_INT);
+    $stmt->bindValue(2, $pola);
+    $stmt->bindValue(3, $batas, PDO::PARAM_INT);
     $stmt->execute();
     return $stmt->fetchAll();
 }
@@ -75,15 +90,11 @@ function ringkasan_pembayaran_periode(?string $periode = null): array
 function ringkasan_pembayaran_bulan_ini(?string $bulan = null): array
 {
     $bulan ??= substr(tanggal_hari_ini(), 0, 7);
-    $hasil = ['jumlah' => 0, 'total' => 0, 'bulan' => $bulan];
-
-    foreach (get_semua_pembayaran() as $pembayaran) {
-        if (substr($pembayaran['tanggal_bayar'], 0, 7) === $bulan) {
-            $hasil['jumlah']++;
-            $hasil['total'] += $pembayaran['nominal_dibayar'];
-        }
-    }
-    return $hasil;
+    $stmt = koneksi_database()->prepare("SELECT COUNT(*) jumlah, COALESCE(SUM(pb.nominal_dibayar),0) total
+        FROM pembayaran pb JOIN tagihan t ON t.id=pb.tagihan_aktif_unik AND pb.nominal_dibayar=t.jumlah
+        WHERE pb.tanggal_bayar BETWEEN ? AND ?");
+    $stmt->execute([$bulan . '-01', akhir_bulan_tagihan($bulan)]);
+    return $stmt->fetch() + ['bulan' => $bulan];
 }
 
 function audit_pembayaran(int $id): array

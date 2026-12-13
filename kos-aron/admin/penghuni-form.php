@@ -147,13 +147,14 @@ require __DIR__ . '/includes/header.php';
                 </div>
                 <div class="form-group">
                     <label for="harga">Harga Sewa Disepakati per Bulan (Rp)</label>
-                    <input type="number" id="harga" name="harga_sewa_disepakati" class="form-control" min="0" max="9999999999.99" step="0.01"
+                    <input type="number" id="harga" name="harga_sewa_disepakati" class="form-control" min="0.01" max="9999999999.99" step="0.01"
                            value="<?= e($nilai['harga_sewa_disepakati']) ?>" <?= $modeEdit ? '' : 'required' ?>>
                 </div>
                 <div class="form-group">
                     <label for="hari">Hari Jatuh Tempo Setiap Bulan</label>
                     <input type="number" id="hari" name="hari_jatuh_tempo" class="form-control" min="1" max="31"
                            value="<?= e($nilai['hari_jatuh_tempo']) ?>" <?= $modeEdit ? '' : 'required' ?>>
+                    <p class="teks-catatan">Sewa baru langsung mendapat tagihan pertama. Jika hari jatuh tempo sudah lewat saat masuk, periode pertama dimulai bulan berikutnya.</p>
                 </div>
             </div>
         <?php endif; ?>

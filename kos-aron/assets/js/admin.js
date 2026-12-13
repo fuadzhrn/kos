@@ -288,6 +288,7 @@
                 isi('data-detail-nama', p.nama_penghuni);
                 isi('data-detail-kamar', 'Kamar ' + p.nomor_kamar);
                 isi('data-detail-periode', p.periode_tampil);
+                isi('data-detail-tempo', p.tempo_tampil);
                 isi('data-detail-nominal-tagihan', p.nominal_tagihan_tampil);
                 isi('data-detail-tanggal', p.tanggal_tampil);
                 isi('data-detail-nominal-dibayar', p.nominal_dibayar_tampil);

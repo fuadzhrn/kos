@@ -1109,6 +1109,73 @@ input[readonly].form-control {
 }
 
 /* 9. Laporan (filter + cetak) --------------------------------- */
+.tab-pembayaran {
+    justify-content: flex-start;
+    gap: 8px 24px;
+    padding-bottom: 0;
+}
+
+.tab-pembayaran a {
+    padding-bottom: 12px;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    font-weight: 500;
+}
+
+.tab-pembayaran a[aria-current] {
+    color: var(--primary);
+    border-color: currentColor;
+}
+
+@media screen and (min-width: 761px) {
+    .laporan-kos .filter-field,
+    .tab-pembayaran + .toolbar .filter-field {
+        flex: 1 1 132px;
+        min-width: 0;
+    }
+
+    .tab-pembayaran + .toolbar .filter-field--cari {
+        flex: 2 1 230px;
+    }
+}
+
+.tabel--keuangan th,
+.tabel--keuangan td,
+.tabel--keuangan td:not(:first-child),
+.tabel--keuangan .badge,
+.tabel--keuangan .tabel__angka {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.tabel--keuangan th,
+.tabel--keuangan td {
+    padding: 12px 10px;
+}
+
+.laporan-kos .stat-card__nilai {
+    font-size: clamp(16px, 1.4vw, 22px);
+    overflow-wrap: anywhere;
+}
+
+.laporan-kos .ringkasan-kamar {
+    margin: 12px 20px;
+}
+
+.tabel--laporan {
+    font-size: 13px;
+}
+
+.tabel--laporan th:nth-child(2) { width: 18%; }
+.tabel--laporan th:nth-child(6) { width: 14%; }
+
+@media screen and (max-width: 760px) {
+    .tabel--laporan,
+    #tabel-tagihan { min-width: 760px; }
+}
+
+.khusus-cetak { display: none; }
+
 .laporan-periode-cetak {
     margin: -8px 0 20px;
     font-size: 13px;
@@ -1121,6 +1188,20 @@ input[readonly].form-control {
 
 /* 10. Cetak (Laporan) ------------------------------------------ */
 @media print {
+    @page { size: A4 landscape; margin: 12mm; }
+    .khusus-cetak { display: inline; }
+    .laporan-kos .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .laporan-kos .stat-card { padding: 8px; }
+    .laporan-kos .stat-card__nilai { font-size: 12pt; }
+    .laporan-kos .panel { overflow: visible; break-inside: auto; }
+    .laporan-kos thead { display: table-header-group; }
+    .laporan-kos tr, .laporan-kos .stat-grid { break-inside: avoid; }
+    .laporan-kos .panel__head { break-after: avoid; }
+    .laporan-kos .tabel th, .laporan-kos .tabel td, .laporan-kos .badge {
+        font-size: 9pt;
+        padding: 5pt 4pt;
+        color: #000;
+    }
     /* Sembunyikan chrome dashboard: hanya isi laporan yang dicetak. */
     .sidebar,
     .sidebar-backdrop,

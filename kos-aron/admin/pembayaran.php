@@ -3,7 +3,7 @@ require_once __DIR__ . '/../includes/config.php';
 $admin = require_role('admin', '../login.php');
 require_once __DIR__ . '/../data/pengajuan-pembayaran.php';
 
-$judulHalaman = 'Data Pembayaran';
+$judulHalaman = 'Pembayaran Kos';
 $menuAktif = 'pembayaran';
 $detailId = filter_input(INPUT_GET, 'lihat', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $modalBuka = isset($_GET['form']);
@@ -51,14 +51,21 @@ $formId = bin2hex(random_bytes(16));
 $_SESSION['form_bayar'][$formId] = true;
 $_SESSION['form_bayar'] = array_slice($_SESSION['form_bayar'], -20, null, true);
 
+$riwayat = ($_GET['tab'] ?? '') === 'riwayat' || $detailId;
+[$bulan, $tahun, $pola] = filter_periode_tagihan($_GET);
+$daftarTahun = tahun_tagihan();
+$cari = $_GET['cari'] ?? $_GET['cari_pengajuan'] ?? '';
+$cari = is_string($cari) ? mb_substr(trim($cari), 0, 100) : '';
 $statusPengajuan = in_array($_GET['status_pengajuan'] ?? '', ['menunggu','disetujui','ditolak'], true) ? $_GET['status_pengajuan'] : '';
-$cariPengajuan = is_string($_GET['cari_pengajuan'] ?? null) ? mb_substr(trim($_GET['cari_pengajuan']), 0, 100) : '';
-$daftarPeriode = daftar_periode_tagihan();
-$periodePengajuan = in_array($_GET['periode_pengajuan'] ?? '', $daftarPeriode, true) ? $_GET['periode_pengajuan'] : null;
-$pengajuanTransfer = daftar_pengajuan_transfer(null, $statusPengajuan, $cariPengajuan, $periodePengajuan);
-$untukAdmin = true;
-$daftarPembayaran = get_semua_pembayaran(true);
-$totalPembayaran = count($daftarPembayaran);
+$jumlahMenunggu = (int)koneksi_database()->query("SELECT COUNT(*) FROM pengajuan_pembayaran WHERE status_verifikasi='menunggu'")->fetchColumn();
+$parameter = http_build_query(['bulan' => $bulan, 'tahun' => $tahun, 'cari' => $cari]);
+$arsip = ($_GET['status'] ?? '') === 'dibatalkan';
+if ($riwayat) {
+    $daftarPembayaran = get_semua_pembayaran(pola: $pola, cari: $cari, hanyaBatal: $arsip);
+} else {
+    $untukAdmin = true;
+    $pengajuanTransfer = daftar_pengajuan_transfer(null, $statusPengajuan, $cari, $pola);
+}
 
 $daftarMetode = daftar_metode_pembayaran();
 $ringkasanBulan = ringkasan_pembayaran_bulan_ini();
@@ -73,109 +80,92 @@ require __DIR__ . '/includes/header.php';
 ?>
 
 <div class="admin-page-head admin-page-head--aksi">
-    <div>
-        <h1>Data Pembayaran</h1>
-        <p>Periksa bukti transfer penghuni, catat pembayaran langsung, dan lihat riwayat transaksi.</p>
-    </div>
+    <h1>Pembayaran Kos</h1>
     <a href="pembayaran.php?form=baru#modal-pembayaran" class="btn btn-primary" data-buka-pembayaran>Catat Pembayaran</a>
 </div>
 
 <?php if ($pesan && !$detailBuka): ?><p class="notice" role="status"><?= e($pesan) ?></p><?php endif; ?>
 <?php if ($galat && !$modalBuka && !$detailBuka): ?><p class="notice notice--galat" role="alert"><?= e($galat[0]) ?></p><?php endif; ?>
 
-<?php require __DIR__ . '/../includes/daftar-pengajuan-transfer.php'; ?>
-
 <div class="ringkasan-bulan">
     <div class="stat-card">
-        <p class="stat-card__label">Pembayaran Bulan Ini</p>
-        <p class="stat-card__nilai"><?= $ringkasanBulan['jumlah'] ?></p>
-        <p class="stat-card__ket">Transaksi tercatat pada <?= e(format_periode($ringkasanBulan['bulan'])) ?></p>
+        <p class="stat-card__label">Pengajuan Menunggu Verifikasi</p>
+        <p class="stat-card__nilai"><?= $jumlahMenunggu ?></p>
     </div>
     <div class="stat-card">
-        <p class="stat-card__label">Total Diterima Bulan Ini</p>
+        <p class="stat-card__label">Total Pembayaran Diterima Bulan Ini</p>
         <p class="stat-card__nilai stat-card__nilai--rupiah"><?= e(format_rupiah($ringkasanBulan['total'])) ?></p>
-        <p class="stat-card__ket">Dari <?= $ringkasanBulan['jumlah'] ?> pembayaran yang dicatat</p>
     </div>
 </div>
 
-<section class="panel">
-    <?php if ($totalPembayaran === 0): ?>
-        <p class="panel__kosong">Belum ada riwayat pembayaran. Gunakan tombol "Catat Pembayaran" untuk mencatat pembayaran pertama.</p>
-    <?php else: ?>
-        <form class="toolbar" role="search" aria-label="Filter data pembayaran" data-filter-tabel="tabel-pembayaran" data-filter-satuan="pembayaran">
-            <div class="filter-field">
-                <label for="filter-periode">Periode tagihan</label>
-                <select id="filter-periode" name="periode" class="form-control">
-                    <option value="semua">Semua periode</option>
-                    <?php foreach ($daftarPeriode as $periode): ?>
-                        <option value="<?= e($periode) ?>"><?= e(format_periode($periode)) ?></option>
+<section class="panel" id="pengajuan">
+    <nav class="panel__head tab-pembayaran" aria-label="Data pembayaran">
+        <a href="pembayaran.php?<?= e($parameter) ?>" <?= !$riwayat ? 'aria-current="page"' : '' ?>>Pengajuan Pembayaran</a>
+        <a href="pembayaran.php?tab=riwayat&amp;<?= e($parameter) ?>" <?= $riwayat ? 'aria-current="page"' : '' ?>>Riwayat Pembayaran</a>
+    </nav>
+    <form class="toolbar" method="get" action="pembayaran.php" role="search">
+        <input type="hidden" name="tab" value="<?= $riwayat ? 'riwayat' : 'pengajuan' ?>">
+        <div class="filter-field filter-field--cari">
+            <label for="cari">Nama, kamar, atau nomor tagihan</label>
+            <input class="form-control" type="search" name="cari" id="cari" maxlength="100" value="<?= e($cari) ?>">
+        </div>
+        <?php require __DIR__ . '/../includes/filter-periode.php'; ?>
+        <div class="filter-field">
+            <label for="status-bayar">Status</label>
+            <?php if ($riwayat): ?>
+                <select class="form-control" id="status-bayar" name="status">
+                    <option value="sah">Sah</option>
+                    <option value="dibatalkan" <?= $arsip ? 'selected' : '' ?>>Dibatalkan</option>
+                </select>
+            <?php else: ?>
+                <select class="form-control" id="status-bayar" name="status_pengajuan">
+                    <?php foreach ([''=>'Semua','menunggu'=>'Menunggu','disetujui'=>'Disetujui','ditolak'=>'Ditolak'] as $kode => $label): ?>
+                        <option value="<?= e($kode) ?>" <?= $statusPengajuan === $kode ? 'selected' : '' ?>><?= e($label) ?></option>
                     <?php endforeach; ?>
                 </select>
-            </div>
-            <div class="filter-field">
-                <label for="filter-metode">Metode pembayaran</label>
-                <select id="filter-metode" name="metode" class="form-control">
-                    <option value="semua">Semua metode</option>
-                    <?php foreach ($daftarMetode as $nilaiMetode => $labelMetode): ?>
-                        <option value="<?= e($nilaiMetode) ?>"><?= e($labelMetode) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <p class="filter-info" aria-live="polite" data-filter-info>
-                Menampilkan <?= $totalPembayaran ?> dari <?= $totalPembayaran ?> pembayaran
-            </p>
-        </form>
+            <?php endif; ?>
+        </div>
+        <button type="submit" class="btn btn-primary">Tampilkan</button>
+    </form>
 
+    <?php if (!$riwayat): ?>
+        <?php require __DIR__ . '/../includes/daftar-pengajuan-transfer.php'; ?>
+    <?php elseif (!$daftarPembayaran): ?>
+        <p class="panel__kosong">Tidak ada data pada periode yang dipilih.</p>
+    <?php else: ?>
         <div class="tabel-wrap">
-            <table class="tabel tabel--lebar" id="tabel-pembayaran">
-                <thead>
-                    <tr>
-                        <th scope="col" class="tabel__no">No</th>
-                        <th scope="col">Tanggal Pembayaran</th>
-                        <th scope="col">Nama Penghuni</th>
-                        <th scope="col">Nomor Kamar</th>
-                        <th scope="col">Periode Tagihan</th>
-                        <th scope="col" class="tabel__angka">Nominal Pembayaran</th>
-                        <th scope="col">Metode</th>
-                        <th scope="col">Admin Pencatat</th>
-                        <th scope="col">Aksi</th>
-                    </tr>
-                </thead>
+            <table class="tabel tabel--tumpuk tabel--keuangan">
+                <thead><tr>
+                    <th scope="col">Tanggal Pembayaran</th>
+                    <th scope="col">Nama Penghuni</th>
+                    <th scope="col">Nomor Kamar</th>
+                    <th scope="col">Periode Tagihan</th>
+                    <th scope="col" class="tabel__angka">Nominal</th>
+                    <th scope="col">Metode Pembayaran</th>
+                </tr></thead>
                 <tbody>
-                    <?php foreach ($daftarPembayaran as $i => $p): ?>
-                        <?php
-                        $label    = $p['nama_penghuni'] . ' ' . format_periode($p['periode_tagihan']);
-                        ?>
-                        <tr data-baris data-periode="<?= e($p['periode_tagihan']) ?>" data-metode="<?= e($p['metode']) ?>">
-                            <td class="tabel__no"><?= $i + 1 ?></td>
-                            <td><?= e(format_tanggal($p['tanggal_bayar'])) ?></td>
-                            <td class="tabel__utama"><?= e($p['nama_penghuni']) ?></td>
-                            <td>Kamar <?= e($p['nomor_kamar']) ?></td>
-                            <td><?= e(format_periode($p['periode_tagihan'])) ?></td>
-                            <td class="tabel__angka"><?= e(format_rupiah($p['nominal_dibayar'])) ?>
-                                <?php if ($p['status'] === 'dibatalkan'): ?><span class="tabel__sub">Dibatalkan</span><?php endif; ?>
+                    <?php foreach ($daftarPembayaran as $p): ?>
+                        <tr>
+                            <td data-label="Tanggal Pembayaran">
+                                <?= e(format_tanggal($p['tanggal_bayar'])) ?>
+                                <a class="tabel__sub" href="pembayaran.php?tab=riwayat&amp;<?= e($parameter) ?>&amp;status=<?= e($p['status']) ?>&amp;lihat=<?= (int)$p['id'] ?>#modal-detail-pembayaran">Detail #<?= (int)$p['id'] ?></a>
                             </td>
-                            <td><?= e(label_metode_pembayaran($p['metode'])) ?></td>
-                            <td><?= e($p['admin_pencatat']) ?></td>
-                            <td>
-                                <a href="pembayaran.php?lihat=<?= (int) $p['id'] ?>#modal-detail-pembayaran" class="btn btn-outline btn-sm"
-                                   aria-label="Detail pembayaran <?= e($label) ?>">Detail</a>
+                            <td data-label="Nama Penghuni" class="tabel__utama"><?= e($p['nama_penghuni']) ?></td>
+                            <td data-label="Kamar"><?= e($p['nomor_kamar']) ?></td>
+                            <td data-label="Periode Tagihan"><?= e(format_periode($p['periode_tagihan'])) ?>
+                                <span class="tabel__sub">Jatuh tempo <?= e(format_tanggal($p['jatuh_tempo'])) ?></span>
                             </td>
+                            <td data-label="Nominal" class="tabel__angka"><?= e(format_rupiah($p['nominal_dibayar'])) ?>
+                                <?php if ($arsip): ?><span class="tabel__sub">Dibatalkan</span><?php endif; ?>
+                            </td>
+                            <td data-label="Metode"><?= e(label_metode_pembayaran($p['metode'])) ?></td>
                         </tr>
                     <?php endforeach; ?>
-                    <tr class="tabel__kosong" data-filter-kosong hidden>
-                        <td colspan="9">Tidak ada pembayaran yang sesuai dengan filter.</td>
-                    </tr>
                 </tbody>
             </table>
         </div>
     <?php endif; ?>
 </section>
-
-<p class="teks-catatan">
-    Pembayaran dicatat admin setelah penghuni membayar tunai atau transfer langsung kepada pemilik, di luar website.
-    Transaksi yang dibatalkan tetap tercantum dalam riwayat admin dan dikecualikan dari total penerimaan.
-</p>
 
 <!-- Modal Catat Pembayaran -->
 <dialog id="modal-pembayaran" class="modal" aria-labelledby="modal-pembayaran-judul"<?= $modalBuka ? ' open data-buka-otomatis' : '' ?>>
@@ -303,6 +293,7 @@ require __DIR__ . '/includes/header.php';
             <div><dt>Nama Penghuni</dt><dd data-detail-nama><?= e($detailPembayaran['nama_penghuni'] ?? '') ?></dd></div>
             <div><dt>Nomor Kamar</dt><dd data-detail-kamar><?= $detailPembayaran ? 'Kamar ' . e($detailPembayaran['nomor_kamar']) : '' ?></dd></div>
             <div><dt>Periode Tagihan</dt><dd data-detail-periode><?= $detailPembayaran ? e(format_periode($detailPembayaran['periode_tagihan'])) : '' ?></dd></div>
+            <div><dt>Jatuh Tempo</dt><dd><?= e(format_tanggal($detailPembayaran['jatuh_tempo'] ?? null)) ?></dd></div>
             <div><dt>Nominal Tagihan</dt><dd data-detail-nominal-tagihan><?= $detailPembayaran ? e(format_rupiah($detailPembayaran['jumlah_tagihan'])) : '' ?></dd></div>
             <div><dt>Tanggal Pembayaran</dt><dd data-detail-tanggal><?= $detailPembayaran ? e(format_tanggal($detailPembayaran['tanggal_bayar'])) : '' ?></dd></div>
             <div><dt>Nominal Dibayar</dt><dd data-detail-nominal-dibayar><?= $detailPembayaran ? e(format_rupiah($detailPembayaran['nominal_dibayar'])) : '' ?></dd></div>
@@ -354,7 +345,7 @@ require __DIR__ . '/includes/header.php';
             <?php if (!$audit): ?><p class="teks-catatan">Transaksi tercatat sebelum jurnal audit tersedia.</p><?php endif; ?>
             <?php foreach ($audit as $catatan): ?>
                 <details>
-                    <summary><?= e(ucfirst($catatan['aksi'])) ?> · <?= e($catatan['waktu']) ?> · <?= e($catatan['admin']) ?></summary>
+                    <summary><?= e(ucfirst($catatan['aksi'])) ?> · <?= e(format_tanggal(substr($catatan['waktu'], 0, 10))) ?> <?= e(substr($catatan['waktu'], 11, 5)) ?> · <?= e($catatan['admin']) ?></summary>
                     <?php if ($catatan['alasan'] !== null): ?><p>Alasan: <?= e($catatan['alasan']) ?></p><?php endif; ?>
                     <?php foreach (['sebelum' => 'Sebelum', 'sesudah' => 'Sesudah'] as $kolom => $label): ?>
                         <?php if ($catatan[$kolom] === null) continue; ?>

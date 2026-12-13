@@ -61,13 +61,14 @@ require __DIR__ . '/includes/header.php';
             <div><dt>Periode tagihan</dt><dd><?= e(format_periode($p['periode'])) ?></dd></div>
             <div><dt>Nominal tagihan</dt><dd><?= e(format_rupiah($p['jumlah'])) ?></dd></div>
             <div><dt>Jatuh tempo</dt><dd><?= e(format_tanggal($p['jatuh_tempo'])) ?></dd></div>
+            <div><dt>Tanggal bayar</dt><dd><?= e(format_tanggal($p['tanggal_bayar'])) ?></dd></div>
             <div><dt>Status tagihan saat ini</dt><dd><?= e(label_status_tagihan(status_tagihan($p))) ?></dd></div>
         </dl>
     </section>
     <section class="panel">
         <div class="panel__head"><h2>Transfer dan Verifikasi</h2></div>
         <dl class="info-tabel info-tabel--panel">
-            <div><dt>Tanggal pengajuan</dt><dd><?= e($p['created_at']) ?></dd></div>
+            <div><dt>Tanggal pengajuan</dt><dd><?= e(format_tanggal(substr($p['created_at'], 0, 10))) ?> · <?= e(substr($p['created_at'], 11, 5)) ?></dd></div>
             <div><dt>Tanggal transfer</dt><dd><?= e(format_tanggal($p['tanggal_transfer'])) ?></dd></div>
             <div><dt>Nama pengirim</dt><dd><?= e($p['nama_pengirim'] ?? '—') ?></dd></div>
             <div><dt>Metode pembayaran</dt><dd><?= e(label_metode_pembayaran($p['metode'])) ?></dd></div>
@@ -77,7 +78,7 @@ require __DIR__ . '/includes/header.php';
             <div><dt>Status verifikasi</dt><dd><?= e(label_status_pengajuan($p['status_verifikasi'])) ?></dd></div>
             <div><dt>Catatan Admin</dt><dd><?= e($p['catatan_admin'] ?? '—') ?></dd></div>
             <div><dt>Admin pemroses</dt><dd><?= e($p['nama_admin'] ?? '—') ?></dd></div>
-            <div><dt>Waktu verifikasi</dt><dd><?= e($p['diverifikasi_pada'] ?? '—') ?></dd></div>
+            <div><dt>Waktu verifikasi</dt><dd><?= $p['diverifikasi_pada'] ? e(format_tanggal(substr($p['diverifikasi_pada'], 0, 10)) . ' · ' . substr($p['diverifikasi_pada'], 11, 5)) : '-' ?></dd></div>
             <?php if ($p['pembayaran_id']): ?>
                 <div><dt>Transaksi pembayaran</dt><dd><a href="pembayaran.php?lihat=<?= (int)$p['pembayaran_id'] ?>#modal-detail-pembayaran">Pembayaran #<?= (int)$p['pembayaran_id'] ?></a></dd></div>
             <?php endif; ?>
