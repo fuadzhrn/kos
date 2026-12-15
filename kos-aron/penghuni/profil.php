@@ -59,6 +59,11 @@ require __DIR__ . '/includes/header.php';
     <h1>Profil Saya</h1>
     <p>Informasi akun dan pengaturan profil Anda.</p>
 </div>
+<?php if (($_GET['reset'] ?? '') === '1'): ?>
+    <p class="notice notice--peringatan" role="alert">
+        Password sementara dari Admin harus segera diganti. Gunakan formulir <strong>Ubah Password</strong> di bawah.
+    </p>
+<?php endif; ?>
 
 <?php if ($pesan): ?><p class="notice notice--berhasil" role="status"><?= e($pesan) ?></p><?php endif; ?>
 <?php if ($penghuniLogin === null): ?>

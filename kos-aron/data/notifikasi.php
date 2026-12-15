@@ -32,7 +32,8 @@ function buat_notifikasi_tagihan(PDO $db, string $hari, ?int $tagihanId = null):
         CROSS JOIN (SELECT CAST(? AS DATE) hari) h
         LEFT JOIN pembayaran pb ON pb.tagihan_aktif_unik=t.id AND pb.nominal_dibayar=t.jumlah
         LEFT JOIN pengajuan_pembayaran a ON a.tagihan_menunggu_unik=t.id
-        WHERE s.status='aktif' AND u.status='aktif' AND u.role='penghuni' AND s.tanggal_masuk<=h.hari
+        WHERE s.status IN ('aktif','menunggu_pembayaran') AND u.status='aktif' AND u.role='penghuni'
+            AND (s.tanggal_masuk<=h.hari OR s.status='menunggu_pembayaran')
             AND pb.id IS NULL AND a.id IS NULL AND t.jatuh_tempo<=?
         ORDER BY t.id ON DUPLICATE KEY UPDATE id=notifikasi.id");
     $stmt->execute(['h' . HARI_PENGINGAT_TAGIHAN,$hari,batas_pengingat_tagihan($hari)]);
@@ -48,7 +49,7 @@ const SQL_NOTIFIKASI_PEMILIK = " FROM notifikasi n
     LEFT JOIN pengajuan_pembayaran a ON a.tagihan_menunggu_unik=t.id
     WHERE n.penghuni_id=? AND ((n.tipe='lunas' AND n.peristiwa=CONCAT('bayar-',pb.id))
         OR n.tipe='verifikasi'
-        OR (pb.id IS NULL AND a.id IS NULL AND s.status='aktif' AND (
+        OR (pb.id IS NULL AND a.id IS NULL AND s.status IN ('aktif','menunggu_pembayaran') AND (
             (n.tipe='terlambat' AND t.jatuh_tempo<h.hari)
             OR (n.tipe='pengingat' AND n.peristiwa='h0' AND t.jatuh_tempo=h.hari)
             OR (n.tipe='pengingat' AND n.peristiwa<>'h0' AND DATEDIFF(t.jatuh_tempo,h.hari) BETWEEN 1 AND " . HARI_PENGINGAT_TAGIHAN . ")

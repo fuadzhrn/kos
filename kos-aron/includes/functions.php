@@ -129,7 +129,22 @@ function format_tanggal(?string $tanggal): string
 /** Label status penghuni. */
 function label_status_penghuni(string $status): string
 {
-    return $status === 'aktif' ? 'Aktif' : 'Tidak Aktif';
+    return match ($status) {
+        'aktif' => 'Aktif',
+        'menunggu_pembayaran' => 'Menunggu Pembayaran',
+        default => 'Tidak Aktif',
+    };
+}
+
+/** Label status satu baris penyewaan (riwayat sewa). */
+function label_status_sewa(string $status): string
+{
+    return match ($status) {
+        'aktif' => 'Aktif',
+        'menunggu_pembayaran' => 'Menunggu Pembayaran Pertama',
+        'dibatalkan' => 'Dibatalkan',
+        default => 'Selesai',
+    };
 }
 
 /** Label status tagihan untuk ditampilkan. */
@@ -138,6 +153,7 @@ function label_status_tagihan(string $status): string
     return match ($status) {
         'lunas'     => 'Lunas',
         'terlambat' => 'Belum Lunas · Terlambat',
+        'dibatalkan' => 'Dibatalkan',
         default     => 'Belum Lunas',
     };
 }

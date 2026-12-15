@@ -5,12 +5,15 @@ require_once __DIR__ . '/kamar.php';
 const SQL_IDENTITAS_PENGHUNI = "SELECT p.id, p.nama, p.no_telepon, p.user_id, p.email,
     COALESCE(u.username, '') AS akun, s.id AS penyewaan_id, s.kamar_id, k.nomor,
     s.tanggal_masuk, s.tanggal_keluar, s.harga_sewa_disepakati, s.hari_jatuh_tempo,
-    IF(s.status = 'aktif', 'aktif', 'tidak_aktif') AS status
+    CASE s.status WHEN 'aktif' THEN 'aktif' WHEN 'menunggu_pembayaran' THEN 'menunggu_pembayaran'
+        ELSE 'tidak_aktif' END AS status, u.status AS status_akun
     FROM penghuni p LEFT JOIN users u ON u.id = p.user_id";
 
+// Prioritas: sewa aktif, lalu pemesanan yang menunggu pembayaran pertama, lalu riwayat terbaru.
 const SQL_PROFIL_PENGHUNI = SQL_IDENTITAS_PENGHUNI . "
     LEFT JOIN penyewaan s ON s.id = (SELECT r.id FROM penyewaan r WHERE r.penghuni_id = p.id
-        ORDER BY (r.status = 'aktif') DESC, r.tanggal_masuk DESC, r.id DESC LIMIT 1)
+        ORDER BY (r.status = 'aktif') DESC, (r.status = 'menunggu_pembayaran') DESC,
+            r.tanggal_masuk DESC, r.id DESC LIMIT 1)
     LEFT JOIN kamar k ON k.id = s.kamar_id";
 
 function get_semua_penghuni(): array
@@ -23,6 +26,42 @@ function get_penghuni_by_id(int $id): ?array
     $stmt = koneksi_database()->prepare(SQL_PROFIL_PENGHUNI . ' WHERE p.id = ?');
     $stmt->execute([$id]);
     return $stmt->fetch() ?: null;
+}
+
+/**
+ * Membuat password sementara untuk akun penghuni.
+ * Password plain hanya dikembalikan ke pemanggil untuk ditampilkan sekali.
+ */
+function reset_password_penghuni(int $penghuniId, int $adminId): string
+{
+    $db = koneksi_database();
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare("SELECT p.user_id, u.role, u.status
+            FROM penghuni p JOIN users u ON u.id=p.user_id
+            WHERE p.id=? FOR UPDATE");
+        $stmt->execute([$penghuniId]);
+        $akun = $stmt->fetch();
+        if (!$akun || $akun['role'] !== 'penghuni' || $akun['status'] !== 'aktif') {
+            throw new DomainException('Akun penghuni aktif tidak ditemukan.');
+        }
+        $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' FOR SHARE");
+        $stmt->execute([$adminId]);
+        if (!$stmt->fetchColumn()) {
+            throw new DomainException('Hanya Admin aktif yang dapat mereset password.');
+        }
+        $sementara = 'Ka-' . rtrim(strtr(base64_encode(random_bytes(12)), '+/', '-_'), '=');
+        $hash = password_hash($sementara, PASSWORD_DEFAULT);
+        $db->prepare("UPDATE users SET password_hash=?, password_reset_required=1 WHERE id=? AND role='penghuni'")
+            ->execute([$hash, $akun['user_id']]);
+        $db->commit();
+        return $sementara;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    }
 }
 
 function get_penghuni_by_kamar(int $kamarId): ?array
@@ -39,7 +78,7 @@ function get_penghuni_login(): ?array
         return null;
     }
     $stmt = koneksi_database()->prepare(SQL_IDENTITAS_PENGHUNI . "
-        LEFT JOIN penyewaan s ON s.penghuni_aktif_unik = p.id
+        LEFT JOIN penyewaan s ON s.penghuni_id = p.id AND s.status IN ('aktif','menunggu_pembayaran')
         LEFT JOIN kamar k ON k.id = s.kamar_id
         WHERE p.user_id = ? AND u.role = 'penghuni' AND u.status = 'aktif'");
     $stmt->execute([$user['id']]);
@@ -116,7 +155,8 @@ function simpan_penghuni(?int $id, array $nilai, string $password, int $adminId,
                 $stmt = $db->prepare('UPDATE users SET nama = ?, username = ? WHERE id = ?');
                 $stmt->execute([$nama, $akun, $userId]);
                 if ($password !== '') {
-                    $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);
+                    $db->prepare('UPDATE users SET password_hash = ?, password_reset_required = 0 WHERE id = ?')
+                        ->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);
                 }
                 if ($mulai) {
                     $db->prepare("UPDATE users SET status = 'aktif' WHERE id = ?")->execute([$userId]);

@@ -28,7 +28,12 @@ if ($penghuniLogin !== null) {
 
     <div class="admin-placeholder">
         <strong>Belum ada penyewaan aktif</strong>
-        Kamar akan tampil setelah admin mencatat penyewaan aktif Anda.
+        <?php if (($penghuniLogin['status'] ?? '') === 'menunggu_pembayaran'): ?>
+            Kamar <?= e($penghuniLogin['nomor']) ?> sedang dipesan untuk Anda dan akan tampil di sini setelah pembayaran pertama disetujui Admin.
+            <a href="tagihan.php">Buka Tagihan</a>
+        <?php else: ?>
+            Kamar akan tampil setelah penyewaan Anda aktif.
+        <?php endif; ?>
     </div>
 
 <?php else: ?>

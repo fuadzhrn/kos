@@ -17,7 +17,7 @@ function label_status_pengajuan(string $status): string
 const SQL_PENGAJUAN_TRANSFER = 'SELECT a.id,a.tagihan_id,a.penghuni_id,a.tanggal_transfer,a.nominal_diajukan,a.nama_pengirim,
     a.status_verifikasi,a.keterangan,a.catatan_admin,a.created_at,a.metode,a.diverifikasi_oleh,a.diverifikasi_pada,
     a.pembayaran_id,t.periode,t.jumlah,t.jatuh_tempo,k.nomor AS nomor_kamar,p.nama AS nama_penghuni,
-    s.tanggal_masuk,s.tanggal_keluar,u.nama AS nama_admin,pb.id AS pembayaran_sah_id,
+    s.tanggal_masuk,s.tanggal_keluar,s.status AS status_sewa,u.nama AS nama_admin,pb.id AS pembayaran_sah_id,
     CASE WHEN pb.nominal_dibayar=t.jumlah THEN pb.tanggal_bayar END AS tanggal_bayar
     FROM pengajuan_pembayaran a JOIN tagihan t ON t.id=a.tagihan_id
     JOIN penyewaan s ON s.id=t.penyewaan_id AND s.penghuni_id=a.penghuni_id
@@ -48,6 +48,17 @@ function daftar_pengajuan_transfer(?int $penghuniId, string $status = '', string
     $where = $filter ? ' WHERE ' . implode(' AND ', $filter) : '';
     $stmt = koneksi_database()->prepare(SQL_PENGAJUAN_TRANSFER . $where . ' ORDER BY a.id DESC');
     $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+/** Seluruh riwayat pengajuan satu tagihan beserta Admin pemverifikasi (tanpa isi bukti). */
+function pengajuan_per_tagihan(int $tagihanId): array
+{
+    $stmt = koneksi_database()->prepare('SELECT a.id, a.tanggal_transfer, a.nominal_diajukan, a.nama_pengirim,
+            a.status_verifikasi, a.catatan_admin, a.keterangan, a.created_at, a.diverifikasi_pada, u.nama AS nama_admin
+        FROM pengajuan_pembayaran a LEFT JOIN users u ON u.id = a.diverifikasi_oleh
+        WHERE a.tagihan_id = ? ORDER BY a.id DESC');
+    $stmt->execute([$tagihanId]);
     return $stmt->fetchAll();
 }
 
@@ -102,8 +113,8 @@ function simpan_pengajuan_transfer(int $penghuniId, int $tagihanId, array $form,
     $db = koneksi_database();
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare('SELECT t.jumlah FROM tagihan t JOIN penyewaan s ON s.id=t.penyewaan_id
-            WHERE t.id=? AND s.penghuni_id=? FOR UPDATE');
+        $stmt = $db->prepare("SELECT t.jumlah FROM tagihan t JOIN penyewaan s ON s.id=t.penyewaan_id
+            WHERE t.id=? AND s.penghuni_id=? AND s.status<>'dibatalkan' FOR UPDATE");
         $stmt->execute([$tagihanId,$penghuniId]);
         $nominal = $stmt->fetchColumn();
         if ($nominal === false || $nominal === '0.00') {
@@ -187,7 +198,7 @@ function verifikasi_pengajuan_transfer(int $id, int $adminId, string $aksi, stri
             $pembayaranId = catat_pembayaran_baru($db, (int)$tagihanId, $adminId, [
                 'tanggal_bayar'=>$p['tanggal_transfer'], 'nominal_dibayar'=>$tagihan['jumlah'],
                 'metode'=>'transfer', 'keterangan'=>$p['keterangan'],
-            ], $id);
+            ], $id); // Juga mengaktifkan sewa bila ini pembayaran pertama pemesanan.
         } else {
             $stmt = $db->prepare("INSERT INTO pembayaran_audit (pengajuan_id,aksi,admin_id,alasan,sebelum,sesudah)
                 VALUES (?,'tolak',?,?,?,?)");

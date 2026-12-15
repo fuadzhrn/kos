@@ -166,7 +166,8 @@ function require_role(string $peranDibutuhkan, string $urlLogin = 'login.php'): 
     }
 
     require_once __DIR__ . '/koneksi.php';
-    $stmt = koneksi_database()->prepare("SELECT nama, password_hash FROM users WHERE id = ? AND role = ? AND status = 'aktif'");
+    $stmt = koneksi_database()->prepare("SELECT nama, password_hash, password_reset_required
+        FROM users WHERE id = ? AND role = ? AND status = 'aktif'");
     $stmt->execute([$pengguna['id'], $peranDibutuhkan]);
     $akun = $stmt->fetch();
     if (!$akun || !hash_equals(hash('sha256', $akun['password_hash']), $_SESSION['sidik_password'] ?? '')) {
@@ -175,6 +176,32 @@ function require_role(string $peranDibutuhkan, string $urlLogin = 'login.php'): 
         exit;
     }
     $_SESSION['user']['nama'] = $pengguna['nama'] = $akun['nama'];
+    if ($peranDibutuhkan === 'penghuni' && (int)$akun['password_reset_required'] === 1
+        && !str_ends_with(str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? ''), '/penghuni/profil.php')) {
+        header('Location: profil.php?reset=1');
+        exit;
+    }
+    return $pengguna;
+}
+
+/**
+ * Seperti require_role(), tetapi untuk halaman publik: mengembalikan pengguna bila
+ * sesi berperan $peran masih sah di database (akun aktif, password tidak berubah),
+ * atau null tanpa redirect.
+ */
+function pengguna_login_tervalidasi(string $peran): ?array
+{
+    $pengguna = pengguna_login();
+    if ($pengguna === null || $pengguna['role'] !== $peran) {
+        return null;
+    }
+    require_once __DIR__ . '/koneksi.php';
+    $stmt = koneksi_database()->prepare("SELECT password_hash FROM users WHERE id = ? AND role = ? AND status = 'aktif'");
+    $stmt->execute([$pengguna['id'], $peran]);
+    $hash = $stmt->fetchColumn();
+    if ($hash === false || !hash_equals(hash('sha256', $hash), $_SESSION['sidik_password'] ?? '')) {
+        return null;
+    }
     return $pengguna;
 }
 
@@ -283,7 +310,7 @@ function ubah_password_sendiri(string $lama, string $baru, string $konfirmasi): 
         throw new DomainException('Pilih password baru yang berbeda dari password saat ini.');
     }
     $hashBaru = password_hash($baru, PASSWORD_DEFAULT);
-    $stmt = $db->prepare("UPDATE users SET password_hash = ? WHERE id = ? AND BINARY password_hash = ?
+    $stmt = $db->prepare("UPDATE users SET password_hash = ?, password_reset_required = 0 WHERE id = ? AND BINARY password_hash = ?
         AND role = ? AND status = 'aktif'");
     $stmt->execute([$hashBaru, $userId, $hash, $akun['role']]);
     if ($stmt->rowCount() !== 1) {

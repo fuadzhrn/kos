@@ -36,7 +36,8 @@ require __DIR__ . '/includes/header.php';
 <div class="admin-page-head admin-page-head--aksi">
     <div>
         <h1>Data Penghuni</h1>
-        <p>Kelola data penghuni dan penyewaan kamar Kos Aron.</p>
+        <p>Kelola penghuni aktif dan calon penghuni yang menunggu verifikasi pembayaran pertama.
+            Pembatalan pemesanan dilakukan dari halaman Detail.</p>
     </div>
     <a href="penghuni-form.php" class="btn btn-primary">Tambah Penghuni</a>
 </div>
@@ -59,6 +60,7 @@ require __DIR__ . '/includes/header.php';
                 <select id="status-penghuni" name="status" class="form-control">
                     <option value="semua">Semua</option>
                     <option value="aktif">Aktif</option>
+                    <option value="menunggu_pembayaran">Menunggu Pembayaran</option>
                     <option value="tidak_aktif">Tidak Aktif</option>
                 </select>
             </div>
@@ -86,7 +88,9 @@ require __DIR__ . '/includes/header.php';
                             <td class="tabel__no"><?= $i + 1 ?></td>
                             <td class="tabel__utama">
                                 <?= e($p['nama']) ?>
-                                <span class="tabel__sub"><?= e($p['akun']) ?></span>
+                                <span class="tabel__sub"><?= $p['akun'] !== ''
+                                    ? e($p['akun']) . ' · akun ' . e($p['status_akun'] ?? '-')
+                                    : 'Belum punya akun' ?></span>
                             </td>
                             <td><?= $p['nomor'] !== null ? 'Kamar ' . e($p['nomor']) : '-' ?></td>
                             <td><?= e($p['no_telepon']) ?></td>

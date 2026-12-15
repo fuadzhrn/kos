@@ -14,7 +14,6 @@ $namaAdmin    = pengguna_login()['nama'] ?? 'Admin Kos Aron';
 $menuAdmin = [
     'dashboard'  => ['Dashboard',     'index.php'],
     'kamar'      => ['Data Kamar',    'kamar.php'],
-    'pemesanan'  => ['Data Pemesanan', 'pemesanan.php'],
     'penghuni'   => ['Data Penghuni', 'penghuni.php'],
     'tagihan'    => ['Tagihan',       'tagihan.php'],
     'pembayaran' => ['Pembayaran',    'pembayaran.php'],

@@ -24,9 +24,12 @@ if (!$p) {
             }
             $aksi = $_POST['aksi'];
             $catatan = trim($_POST['catatan_admin'] ?? '');
+            $pembayaranPertama = $p['status_sewa'] === 'menunggu_pembayaran';
             $baru = verifikasi_pengajuan_transfer($id, $admin['id'], $aksi, $catatan);
             $_SESSION['hasil_verifikasi'][$id] = !$baru ? 'Keputusan ini sudah tercatat.'
-                : ($aksi === 'terima' ? 'Pembayaran diterima dan tagihan lunas.' : 'Pengajuan ditolak. Alasan tersedia bagi penghuni.');
+                : ($aksi === 'terima'
+                    ? ($pembayaranPertama ? 'Pembayaran pertama diterima: tagihan lunas, penyewaan aktif, dan kamar tercatat terisi.' : 'Pembayaran diterima dan tagihan lunas.')
+                    : 'Pengajuan ditolak. Tagihan tetap belum lunas dan penghuni dapat mengajukan ulang.');
             header('Location: verifikasi-pembayaran.php?id=' . $id, true, 303);
             exit;
         } catch (DomainException $e) {
@@ -57,7 +60,8 @@ require __DIR__ . '/includes/header.php';
             <div><dt>Nama penghuni</dt><dd><?= e($p['nama_penghuni']) ?></dd></div>
             <div><dt>Nomor kamar</dt><dd><?= e($p['nomor_kamar']) ?></dd></div>
             <div><dt>Periode sewa</dt><dd><?= e(format_tanggal($p['tanggal_masuk'])) ?> – <?= $p['tanggal_keluar'] ? e(format_tanggal($p['tanggal_keluar'])) : 'berjalan' ?></dd></div>
-            <div><dt>Nomor tagihan</dt><dd>#<?= (int)$p['tagihan_id'] ?></dd></div>
+            <div><dt>Nomor tagihan</dt><dd><a href="tagihan-detail.php?id=<?= (int)$p['tagihan_id'] ?>">#<?= (int)$p['tagihan_id'] ?></a></dd></div>
+            <div><dt>Status penyewaan</dt><dd><?= e(label_status_sewa($p['status_sewa'])) ?></dd></div>
             <div><dt>Periode tagihan</dt><dd><?= e(format_periode($p['periode'])) ?></dd></div>
             <div><dt>Nominal tagihan</dt><dd><?= e(format_rupiah($p['jumlah'])) ?></dd></div>
             <div><dt>Jatuh tempo</dt><dd><?= e(format_tanggal($p['jatuh_tempo'])) ?></dd></div>
@@ -87,6 +91,11 @@ require __DIR__ . '/includes/header.php';
     <?php if ($p['status_verifikasi'] === 'menunggu' && $p['diverifikasi_oleh'] === null && $p['diverifikasi_pada'] === null && $p['pembayaran_id'] === null): ?>
         <section class="panel form-panel">
             <h2>Keputusan Admin</h2>
+            <?php if ($p['status_sewa'] === 'menunggu_pembayaran'): ?>
+                <p class="notice">Ini pembayaran pertama pemesanan kamar. Jika diterima, tagihan menjadi lunas,
+                    penyewaan diaktifkan mulai <?= e(format_tanggal($p['tanggal_masuk'])) ?>, dan kamar tercatat terisi.
+                    Jika ditolak, kamar tetap dipesan dan penghuni dapat mengirim bukti ulang.</p>
+            <?php endif; ?>
             <?php if ($p['pembayaran_sah_id'] !== null): ?>
                 <p class="notice notice--peringatan">Tagihan ini sudah memiliki pembayaran sah. Periksa transaksi sebelum menolak pengajuan yang bertentangan.</p>
             <?php elseif ($p['jumlah'] !== $p['nominal_diajukan']): ?>

@@ -103,7 +103,7 @@ require __DIR__ . '/includes/header.php';
                     <?php endif; ?>
 
                     <?php if (!$tersedia): ?>
-                        <p class="notice notice--muted"><?= $ditahan ? 'Pengajuan untuk kamar ini sudah disetujui. Saat ini kamar belum dapat dipesan.' : 'Kamar ini sedang terisi dan belum tersedia untuk disewa.' ?></p>
+                        <p class="notice notice--muted"><?= $ditahan ? 'Kamar ini sedang dipesan calon penghuni lain dan menunggu pembayaran pertama.' : 'Kamar ini sedang terisi dan belum tersedia untuk disewa.' ?></p>
                     <?php endif; ?>
 
                     <div class="detail-kamar__aksi aksi-pemesanan">

@@ -5,10 +5,14 @@ $judulHalaman  = 'Login';
 $halamanAktif  = 'login';
 $deskripsiMeta = 'Halaman login khusus Admin dan Penghuni ' . SITE_NAME . '.';
 
+// Tujuan setelah login hanya boleh halaman pesan kamar (mencegah open redirect).
+$kembali = $_POST['kembali'] ?? $_GET['kembali'] ?? '';
+$kembali = is_string($kembali) && preg_match('/^pesan-kamar\.php\?id=[1-9][0-9]{0,9}$/D', $kembali) ? $kembali : '';
+
 // Sudah login? Tidak perlu melihat form login lagi.
 $sudahLogin = pengguna_login();
 if ($sudahLogin !== null) {
-    header('Location: ' . ($sudahLogin['role'] === 'admin' ? 'admin/index.php' : 'penghuni/index.php'));
+    header('Location: ' . ($sudahLogin['role'] === 'admin' ? 'admin/index.php' : ($kembali ?: 'penghuni/index.php')));
     exit;
 }
 
@@ -40,7 +44,7 @@ if ($formDikirim) {
             if ($akun !== null) {
                 reset_percobaan_login($identitasIsi);
                 login_berhasil($akun);
-                header('Location: ' . ($akun['role'] === 'admin' ? 'admin/index.php' : 'penghuni/index.php'));
+                header('Location: ' . ($akun['role'] === 'admin' ? 'admin/index.php' : ($kembali ?: 'penghuni/index.php')));
                 exit;
             }
 
@@ -70,8 +74,13 @@ require __DIR__ . '/includes/header.php';
                 <p class="notice notice--galat" role="alert"><?= e($pesanGalat) ?></p>
             <?php endif; ?>
 
+            <?php if ($kembali !== ''): ?>
+                <p class="notice" role="status">Login dengan akun penghuni Anda untuk melanjutkan pemesanan kamar.</p>
+            <?php endif; ?>
+
             <form method="post" action="login.php" class="auth-form">
                 <?= csrf_field() ?>
+                <?php if ($kembali !== ''): ?><input type="hidden" name="kembali" value="<?= e($kembali) ?>"><?php endif; ?>
                 <div class="form-group">
                     <label for="identitas">Username atau Email</label>
                     <input type="text" id="identitas" name="identitas" class="form-control"
@@ -94,8 +103,9 @@ require __DIR__ . '/includes/header.php';
         </div>
 
         <p class="auth-info">
-            Calon penghuni tidak perlu login. Informasi kamar dapat dilihat di halaman
-            <a href="kamar.php">Kamar</a>, dan pertanyaan dapat disampaikan melalui halaman <a href="kontak.php">Kontak</a>.
+            Belum punya akun? Pilih kamar di halaman <a href="kamar.php">Kamar</a> lalu tekan
+            <strong>Pesan Kamar</strong> &mdash; akun dibuat bersamaan dengan pemesanan.
+            Pertanyaan dapat disampaikan melalui halaman <a href="kontak.php">Kontak</a>.
         </p>
     </div>
 </section>

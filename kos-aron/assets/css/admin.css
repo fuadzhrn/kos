@@ -709,6 +709,20 @@ input[type="file"].form-control {
     margin: 0 0 16px;
 }
 
+.password-sementara {
+    margin: 12px 0;
+    font-size: 20px;
+    letter-spacing: .08em;
+}
+
+.password-sementara code {
+    padding: 8px 12px;
+    color: var(--heading);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
 /* 6d. Modal (form Buat/Edit Tagihan) ---------------------- */
 /* .modal (<dialog>) selalu jadi kolom flex: .modal__head dan .modal__foot
    tetap di tempat, .modal__body yang bisa digulir jika isinya panjang.
@@ -841,8 +855,13 @@ input[readonly].form-control {
     color: var(--success);
 }
 
-.badge--tidak_aktif {
+.badge--tidak_aktif,
+.badge--dibatalkan {
     color: var(--muted);
+}
+
+.badge--menunggu_pembayaran {
+    color: var(--warning);
 }
 
 /* Kondisi operasional kamar */

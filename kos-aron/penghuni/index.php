@@ -60,7 +60,10 @@ require __DIR__ . '/includes/header.php';
             <a href="tagihan.php" class="link-more">Lihat semua tagihan <span aria-hidden="true">&rarr;</span></a>
         </div>
         <?php if (!$penghuniLogin['penyewaan_id']): ?>
-            <p class="panel__kosong">Anda belum memiliki penyewaan aktif. Jika sudah mengajukan pemesanan, tunggu proses aktivasi penyewaan oleh Admin.</p>
+            <p class="panel__kosong">Anda belum memiliki penyewaan atau pemesanan yang berjalan. <a href="../kamar.php">Lihat kamar tersedia</a></p>
+        <?php elseif ($penghuniLogin['status'] !== 'aktif'): ?>
+            <p class="panel__kosong">Kamar <?= e($penghuniLogin['nomor']) ?> sedang dipesan untuk Anda. Bayar tagihan pertama dan kirim bukti transfer di menu
+                <a href="tagihan.php">Tagihan</a>. Penyewaan aktif setelah pembayaran disetujui Admin.</p>
         <?php elseif ($tagihanBerjalan === null): ?>
             <p class="panel__kosong">Penyewaan Anda sudah aktif. Hubungi Admin untuk memeriksa tagihan pertama. <a href="tagihan.php">Lihat Tagihan</a></p>
         <?php else: ?>

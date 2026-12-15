@@ -88,10 +88,11 @@ require __DIR__ . '/includes/header.php';
             <div><dt>Status pemesanan</dt><dd><?= e(ucfirst($p['status'])) ?></dd></div>
             <?php if (!empty($p['sewa'])): ?>
                 <?php $sewa = $p['sewa']; ?>
-                <div><dt>Proses menjadi penghuni</dt><dd>Sudah diproses ·
-                    <a href="penghuni-detail.php?id=<?= (int)$sewa['penghuni_id'] ?>"><?= e($sewa['nama']) ?></a>
+                <div><dt>Akun penghuni</dt><dd>
+                    <a href="penghuni-detail.php?id=<?= (int)$sewa['penghuni_id'] ?>#pemesanan"><?= e($sewa['nama']) ?></a>
+                    (verifikasi pembayaran dan pembatalan dikelola dari Detail Penghuni)
                 </dd></div>
-                <div><dt>Penyewaan</dt><dd>#<?= (int)$p['penyewaan_id'] ?> · <?= e(ucfirst($sewa['status'])) ?></dd></div>
+                <div><dt>Penyewaan</dt><dd>#<?= (int)$p['penyewaan_id'] ?> · <?= e(label_status_sewa($sewa['status'])) ?></dd></div>
                 <div><dt>Tanggal mulai sewa</dt><dd><?= e(format_tanggal($sewa['tanggal_masuk'])) ?></dd></div>
                 <div><dt>Harga sewa disepakati</dt><dd><?= e(format_rupiah($sewa['harga_sewa_disepakati'])) ?> per bulan</dd></div>
                 <div><dt>Tagihan pertama</dt><dd>

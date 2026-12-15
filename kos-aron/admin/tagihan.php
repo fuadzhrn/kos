@@ -81,7 +81,7 @@ $daftarTagihan = array_values(array_filter($semua, static function ($t) use ($fi
         && ($filter['tahun'] === '' || substr($t['periode'], 0, 4) === $filter['tahun'])
         && ($filter['status'] === '' || $t['status'] === $filter['status']
             || ($filter['status'] === 'belum_bayar' && $t['status'] === 'terlambat'))
-        && (!$dekat || ($t['status'] !== 'lunas' && $t['jatuh_tempo'] >= $hari && $t['jatuh_tempo'] <= $batasTempo));
+        && (!$dekat || (!in_array($t['status'], ['lunas', 'dibatalkan'], true) && $t['jatuh_tempo'] >= $hari && $t['jatuh_tempo'] <= $batasTempo));
 }));
 $modal = in_array($mode, ['baru', 'massal'], true);
 $massal = $mode === 'massal';
@@ -118,7 +118,7 @@ require __DIR__ . '/includes/header.php';
                 <label for="filter-status">Status pembayaran</label>
                 <select id="filter-status" name="status" class="form-control">
                     <option value="">Semua status</option>
-                    <?php foreach (['belum_bayar', 'terlambat', 'lunas'] as $status): ?>
+                    <?php foreach (['belum_bayar', 'terlambat', 'lunas', 'dibatalkan'] as $status): ?>
                         <option value="<?= e($status) ?>" <?= $filter['status'] === $status ? 'selected' : '' ?>><?= e(label_status_tagihan($status)) ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -157,14 +157,7 @@ require __DIR__ . '/includes/header.php';
                                 <span class="badge badge--<?= e($t['status']) ?>"><?= e(label_status_tagihan($t['status'])) ?></span>
                             </td>
                             <td>
-                                <details>
-                                    <summary class="btn btn-outline btn-sm">Detail tagihan</summary>
-                                    <p>Tagihan #<?= (int)$t['id'] ?></p>
-                                    <?php if ($t['keterangan'] !== null && $t['keterangan'] !== ''): ?>
-                                        <p><?= e($t['keterangan']) ?></p>
-                                    <?php endif; ?>
-                                    <a href="penghuni-detail.php?id=<?= (int)$t['penghuni_id'] ?>">Riwayat penghuni</a>
-                                </details>
+                                <a class="btn btn-outline btn-sm" href="tagihan-detail.php?id=<?= (int)$t['id'] ?>">Detail Tagihan</a>
                             </td>
                         </tr>
                     <?php endforeach; ?>

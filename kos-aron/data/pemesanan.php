@@ -57,32 +57,75 @@ function pastikan_kamar_bebas(PDO $db, int $kamarId, string $kondisi): void
     }
 }
 
-function ajukan_pemesanan(int $kamarId, array $form): string
+/** Username/email login harus unik di users.username maupun penghuni.email (login menerima keduanya). */
+function pastikan_identitas_login_baru(PDO $db, string $akun, string $email): void
 {
-    $nama = teks_pemesanan($form, 'nama_lengkap', 100);
-    $telepon = teks_pemesanan($form, 'nomor_telepon', 20);
-    $email = teks_pemesanan($form, 'email', 100);
+    foreach (array_unique(array_filter([$akun, $email])) as $identitas) {
+        $dipakai = kueri_pemesanan($db, 'SELECT 1 FROM users WHERE username = ?
+            UNION SELECT 1 FROM penghuni WHERE email = ? LIMIT 1', [$identitas, $identitas])->fetchColumn();
+        if ($dipakai) {
+            throw new DomainException($identitas === $akun
+                ? 'Username sudah terdaftar. Jika itu akun Anda, login terlebih dahulu lalu pesan kamar.'
+                : 'Email sudah terdaftar. Jika itu akun Anda, login terlebih dahulu lalu pesan kamar.');
+        }
+    }
+}
+
+/**
+ * Registrasi + pemesanan dalam SATU transaksi:
+ * akun penghuni (baru, atau akun yang sedang login) -> calon_penghuni -> penyewaan
+ * 'menunggu_pembayaran' -> tagihan pertama BELUM LUNAS -> pemesanan 'menunggu'
+ * (kamar DIPESAN). Gagal di langkah mana pun = rollback, status kamar tidak berubah.
+ *
+ * @param int|null $userIdLogin akun penghuni yang sudah login & tervalidasi; null = buat akun baru
+ */
+function ajukan_pemesanan(int $kamarId, array $form, ?int $userIdLogin = null): string
+{
     $tanggal = teks_pemesanan($form, 'rencana_tanggal_masuk', 10);
     $catatan = teks_pemesanan($form, 'catatan_pemesan', 500);
-    $angka = preg_replace('/[ -]/', '', $telepon);
-    if ($nama === '' || !preg_match('/^\+?[0-9]{8,15}$/D', $angka)) {
-        throw new DomainException('Isi nama lengkap dan nomor telepon yang valid (8–15 digit).');
+    $batasTanggal = (new DateTimeImmutable(tanggal_hari_ini()))->modify('+1 year')->format('Y-m-d');
+    if (format_tanggal($tanggal) === '-' || $tanggal < tanggal_hari_ini() || $tanggal > $batasTanggal) {
+        throw new DomainException('Pilih tanggal mulai sewa mulai hari ini dan paling lambat satu tahun ke depan.');
     }
-    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        throw new DomainException('Alamat email tidak valid.');
-    }
-    if (format_tanggal($tanggal) === '-' || $tanggal < tanggal_hari_ini()) {
-        throw new DomainException('Pilih rencana masuk mulai hari ini.');
-    }
-    $telepon = kontak_pemesanan($telepon);
     $db = koneksi_database();
-    // Mengurutkan pengajuan dari nomor yang sama, termasuk lewat sesi atau kamar berbeda.
-    $kunci = hash('sha256', DB_NAME . '/pengajuan/' . $telepon);
-    if (!(int)kueri_pemesanan($db, 'SELECT GET_LOCK(?, 3)', [$kunci])->fetchColumn()) {
+    if ($userIdLogin !== null) {
+        $profil = kueri_pemesanan($db, "SELECT p.nama, p.no_telepon, p.email FROM penghuni p
+            JOIN users u ON u.id = p.user_id WHERE u.id = ? AND u.role = 'penghuni' AND u.status = 'aktif'",
+            [$userIdLogin])->fetch();
+        if (!$profil) {
+            throw new DomainException('Akun penghuni tidak ditemukan. Silakan login ulang.');
+        }
+        [$nama, $telepon, $email, $akun, $password] = [$profil['nama'], $profil['no_telepon'], (string)$profil['email'], '', ''];
+    } else {
+        $nama = teks_pemesanan($form, 'nama_lengkap', 100);
+        $telepon = teks_pemesanan($form, 'nomor_telepon', 20);
+        $email = teks_pemesanan($form, 'email', 100);
+        $akun = teks_pemesanan($form, 'akun', 50);
+        $password = is_string($form['password'] ?? null) ? $form['password'] : '';
+        $konfirmasi = is_string($form['password_konfirmasi'] ?? null) ? $form['password_konfirmasi'] : '';
+        $angka = preg_replace('/[ -]/', '', $telepon);
+        if ($nama === '' || !preg_match('/^\+?[0-9]{8,15}$/D', $angka)) {
+            throw new DomainException('Isi nama lengkap dan nomor WhatsApp yang valid (8–15 digit).');
+        }
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new DomainException('Alamat email tidak valid.');
+        }
+        validasi_username_penghuni($akun);
+        if (strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) {
+            throw new DomainException('Password akun harus 8–72 karakter.');
+        }
+        if (!hash_equals($password, $konfirmasi)) {
+            throw new DomainException('Konfirmasi password tidak sama.');
+        }
+        $telepon = kontak_pemesanan($telepon);
+    }
+    // Satu antrean untuk semua pengajuan: mencegah username/email ganda dan pengajuan ganda.
+    $kunci = hash('sha256', DB_NAME . '/pengajuan-kamar');
+    if (!(int)kueri_pemesanan($db, 'SELECT GET_LOCK(?, 5)', [$kunci])->fetchColumn()) {
         throw new DomainException('Pengajuan sedang diproses. Silakan coba lagi.');
     }
     try {
-        return transaksi_pemesanan(function (PDO $db) use ($kamarId, $nama, $telepon, $email, $tanggal, $catatan) {
+        return transaksi_pemesanan(function (PDO $db) use ($kamarId, $nama, $telepon, $email, $tanggal, $catatan, $akun, $password, $userIdLogin) {
             $kondisi = kunci_kamar_pemesanan($db, $kamarId);
             pastikan_kamar_bebas($db, $kamarId, $kondisi);
             $jumlah = kueri_pemesanan($db, 'SELECT COUNT(*) FROM calon_penghuni
@@ -90,18 +133,113 @@ function ajukan_pemesanan(int $kamarId, array $form): string
             if ((int)$jumlah >= 3) {
                 throw new DomainException('Batas pengajuan tercapai. Coba kembali dalam satu jam.');
             }
+            if ($userIdLogin !== null) {
+                $penghuniId = (int)kueri_pemesanan($db, 'SELECT id FROM penghuni WHERE user_id = ? FOR UPDATE',
+                    [$userIdLogin])->fetchColumn();
+                $berjalan = kueri_pemesanan($db, "SELECT status FROM penyewaan WHERE penghuni_id = ?
+                    AND status IN ('aktif','menunggu_pembayaran') LIMIT 1 FOR UPDATE", [$penghuniId])->fetchColumn();
+                if ($berjalan !== false) {
+                    throw new DomainException($berjalan === 'aktif'
+                        ? 'Akun Anda masih memiliki penyewaan aktif. Hubungi Admin untuk pindah kamar.'
+                        : 'Akun Anda sudah memiliki pemesanan yang menunggu pembayaran. Selesaikan atau hubungi Admin.');
+                }
+            } else {
+                pastikan_identitas_login_baru($db, $akun, $email);
+                kueri_pemesanan($db, "INSERT INTO users (username,password_hash,role,nama,status)
+                    VALUES (?,?,'penghuni',?,'aktif')", [$akun, password_hash($password, PASSWORD_DEFAULT), $nama]);
+                $userId = (int)$db->lastInsertId();
+                kueri_pemesanan($db, 'INSERT INTO penghuni (user_id,nama,no_telepon,email) VALUES (?,?,?,?)',
+                    [$userId, $nama, $telepon, $email === '' ? null : $email]);
+                $penghuniId = (int)$db->lastInsertId();
+            }
             kueri_pemesanan($db, 'INSERT INTO calon_penghuni (nama_lengkap,nomor_telepon,email,tanggal_daftar)
-                VALUES (?,?,?,?)', [$nama,$telepon,$email ?: null,tanggal_hari_ini()]);
+                VALUES (?,?,?,?)', [$nama, $telepon, $email === '' ? null : $email, tanggal_hari_ini()]);
             $calon = (int)$db->lastInsertId();
+            // Harga dari baris kamar yang sudah dikunci, bukan dari browser.
+            $harga = kueri_pemesanan($db, 'SELECT harga FROM kamar WHERE id = ?', [$kamarId])->fetchColumn();
+            kueri_pemesanan($db, "INSERT INTO penyewaan
+                (penghuni_id,kamar_id,harga_sewa_disepakati,hari_jatuh_tempo,tanggal_masuk,status,keterangan)
+                VALUES (?,?,?,?,?,'menunggu_pembayaran','Menunggu pembayaran pertama')",
+                [$penghuniId, $kamarId, $harga, (int)substr($tanggal, 8, 2), $tanggal]);
+            $sewaId = (int)$db->lastInsertId();
+            require_once __DIR__ . '/tagihan.php';
+            buat_tagihan_pertama_pemesanan($db, $sewaId);
             $kode = 'KA-' . strtoupper(bin2hex(random_bytes(8)));
             kueri_pemesanan($db, 'INSERT INTO pemesanan (kode_pemesanan,calon_penghuni_id,kamar_id,
-                tanggal_pengajuan,rencana_tanggal_masuk,catatan_pemesan) VALUES (?,?,?,?,?,?)',
-                [$kode,$calon,$kamarId,date('Y-m-d H:i:s'),$tanggal,$catatan === '' ? null : $catatan]);
+                tanggal_pengajuan,rencana_tanggal_masuk,catatan_pemesan,penyewaan_id) VALUES (?,?,?,?,?,?,?)',
+                [$kode, $calon, $kamarId, date('Y-m-d H:i:s'), $tanggal, $catatan === '' ? null : $catatan, $sewaId]);
             return $kode;
         });
+    } catch (PDOException $e) {
+        if ((int)($e->errorInfo[1] ?? 0) === 1062) {
+            throw new DomainException('Kamar baru saja dipesan atau username sudah dipakai. Periksa kembali pilihan Anda.', 0, $e);
+        }
+        throw $e;
     } finally {
         kueri_pemesanan($db, 'SELECT RELEASE_LOCK(?)', [$kunci]);
     }
+}
+
+/** Pemesanan alur online milik satu penghuni (riwayat tidak pernah dihapus). */
+function pemesanan_penghuni(int $penghuniId): array
+{
+    return kueri_pemesanan(koneksi_database(), "SELECT m.id, m.kode_pemesanan, m.status, m.tanggal_pengajuan,
+            m.rencana_tanggal_masuk, m.catatan_pemesan, m.catatan_admin, m.tanggal_diproses,
+            k.nomor AS nomor_kamar, s.id AS penyewaan_id, s.status AS status_sewa, s.harga_sewa_disepakati,
+            t.id AS tagihan_id, pb.id AS pembayaran_id, a.id AS pengajuan_menunggu_id, u.nama AS nama_admin
+        FROM pemesanan m JOIN penyewaan s ON s.id = m.penyewaan_id JOIN kamar k ON k.id = m.kamar_id
+        LEFT JOIN tagihan t ON t.id = (SELECT t2.id FROM tagihan t2 WHERE t2.penyewaan_id = s.id ORDER BY t2.periode LIMIT 1)
+        LEFT JOIN pembayaran pb ON pb.tagihan_aktif_unik = t.id
+        LEFT JOIN pengajuan_pembayaran a ON a.tagihan_menunggu_unik = t.id
+        LEFT JOIN users u ON u.id = m.diproses_oleh
+        WHERE s.penghuni_id = ? ORDER BY m.tanggal_pengajuan DESC, m.id DESC", [$penghuniId])->fetchAll();
+}
+
+/**
+ * Admin membatalkan pemesanan online yang tidak dilanjutkan. Hanya untuk sewa yang
+ * BELUM aktif dan tagihan pertama yang belum dibayar. Riwayat pemesanan, sewa, dan
+ * tagihan tetap tersimpan (status 'dibatalkan'); kamar kembali TERSEDIA.
+ * Urutan kunci sama dengan aktivasi: tagihan -> kamar -> penyewaan -> pemesanan.
+ */
+function batalkan_pemesanan_online(int $pemesananId, int $penghuniId, string $alasan, int $adminId): void
+{
+    $alasan = teks_pemesanan(['alasan' => $alasan], 'alasan', 255);
+    if ($alasan === '') {
+        throw new DomainException('Alasan pembatalan wajib diisi.');
+    }
+    transaksi_pemesanan(function (PDO $db) use ($pemesananId, $penghuniId, $alasan, $adminId) {
+        $admin = kueri_pemesanan($db, "SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' FOR SHARE",
+            [$adminId])->fetchColumn();
+        if (!$admin) {
+            throw new DomainException('Hanya Admin aktif yang dapat membatalkan pemesanan.');
+        }
+        $info = kueri_pemesanan($db, 'SELECT m.kamar_id, m.penyewaan_id FROM pemesanan m
+            JOIN penyewaan s ON s.id = m.penyewaan_id WHERE m.id = ? AND s.penghuni_id = ?',
+            [$pemesananId, $penghuniId])->fetch();
+        if (!$info) {
+            throw new DomainException('Pemesanan tidak ditemukan untuk penghuni ini.');
+        }
+        $tagihan = kueri_pemesanan($db, 'SELECT id FROM tagihan WHERE penyewaan_id = ? ORDER BY id FOR UPDATE',
+            [$info['penyewaan_id']])->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($tagihan as $tagihanId) {
+            if (kueri_pemesanan($db, 'SELECT id FROM pembayaran WHERE tagihan_aktif_unik = ? FOR UPDATE', [$tagihanId])->fetchColumn()) {
+                throw new DomainException('Tagihan pemesanan ini sudah dibayar. Pemesanan tidak dapat dibatalkan.');
+            }
+            if (kueri_pemesanan($db, 'SELECT id FROM pengajuan_pembayaran WHERE tagihan_menunggu_unik = ? FOR UPDATE', [$tagihanId])->fetchColumn()) {
+                throw new DomainException('Masih ada bukti transfer yang menunggu verifikasi. Tolak atau terima pengajuan itu di menu Pembayaran terlebih dahulu.');
+            }
+        }
+        kunci_kamar_pemesanan($db, (int)$info['kamar_id']);
+        $sewa = kueri_pemesanan($db, 'SELECT status FROM penyewaan WHERE id = ? FOR UPDATE', [$info['penyewaan_id']])->fetchColumn();
+        $pesan = kueri_pemesanan($db, 'SELECT status FROM pemesanan WHERE id = ? FOR UPDATE', [$pemesananId])->fetchColumn();
+        if ($sewa !== 'menunggu_pembayaran' || $pesan !== 'menunggu') {
+            throw new DomainException('Hanya pemesanan yang masih menunggu pembayaran pertama yang dapat dibatalkan.');
+        }
+        kueri_pemesanan($db, "UPDATE penyewaan SET status = 'dibatalkan', keterangan = ? WHERE id = ? AND status = 'menunggu_pembayaran'",
+            [mb_substr('Pemesanan dibatalkan: ' . $alasan, 0, 255), $info['penyewaan_id']]);
+        kueri_pemesanan($db, "UPDATE pemesanan SET status = 'dibatalkan', catatan_admin = ?, diproses_oleh = ?, tanggal_diproses = ?
+            WHERE id = ? AND status = 'menunggu'", [$alasan, $adminId, date('Y-m-d H:i:s'), $pemesananId]);
+    });
 }
 
 const SQL_RINCI_PEMESANAN = 'SELECT p.*, c.nama_lengkap, c.nomor_telepon, c.email,

@@ -118,9 +118,70 @@ function nominal_pembayaran(string $nilai): string
     return $nominal;
 }
 
+/**
+ * Pembayaran pertama yang sah untuk sewa hasil pemesanan mengaktifkan penyewaan:
+ * sewa 'menunggu_pembayaran' -> 'aktif' (kamar TERISI), pemesanan -> 'disetujui',
+ * akun penghuni aktif. Dipanggil di transaksi pencatatan pembayaran, sesudah tagihan
+ * dikunci. Urutan kunci: tagihan -> kamar -> penyewaan -> pemesanan (sama dengan pembatalan).
+ * Tanggal mulai sewa tetap tanggal yang disepakati saat pemesanan.
+ *
+ * @return bool true bila penyewaan baru saja diaktifkan
+ */
+function aktifkan_sewa_pembayaran_pertama(PDO $db, int $tagihanId, int $adminId): bool
+{
+    $stmt = $db->prepare('SELECT t.penyewaan_id, t.periode, s.kamar_id FROM tagihan t
+        JOIN penyewaan s ON s.id = t.penyewaan_id WHERE t.id = ?');
+    $stmt->execute([$tagihanId]);
+    $info = $stmt->fetch();
+    if (!$info) {
+        throw new DomainException('Penyewaan untuk tagihan ini tidak ditemukan.');
+    }
+    $db->prepare('SELECT id FROM kamar WHERE id = ? FOR UPDATE')->execute([$info['kamar_id']]);
+    $stmt = $db->prepare('SELECT id, penghuni_id, kamar_id, status FROM penyewaan WHERE id = ? FOR UPDATE');
+    $stmt->execute([$info['penyewaan_id']]);
+    $sewa = $stmt->fetch();
+    if ($sewa['status'] === 'dibatalkan') {
+        throw new DomainException('Pemesanan untuk tagihan ini sudah dibatalkan. Pembayaran tidak dapat dicatat.');
+    }
+    if ($sewa['status'] !== 'menunggu_pembayaran') {
+        return false; // Sewa sudah aktif/selesai: tidak ada aktivasi ganda.
+    }
+    $stmt = $db->prepare('SELECT MIN(periode) FROM tagihan WHERE penyewaan_id = ?');
+    $stmt->execute([$sewa['id']]);
+    if ($stmt->fetchColumn() !== $info['periode']) {
+        throw new DomainException('Sewa ini baru aktif setelah tagihan pertama dibayar.');
+    }
+    $stmt = $db->prepare('SELECT id, kamar_id, status FROM pemesanan WHERE penyewaan_id = ? FOR UPDATE');
+    $stmt->execute([$sewa['id']]);
+    $pesan = $stmt->fetch();
+    if (!$pesan || $pesan['status'] !== 'menunggu' || (string)$pesan['kamar_id'] !== (string)$sewa['kamar_id']) {
+        throw new DomainException('Pemesanan kamar untuk tagihan ini tidak lagi valid. Periksa data penghuni.');
+    }
+    try {
+        $stmt = $db->prepare("UPDATE penyewaan SET status = 'aktif', keterangan = NULL, dibuat_oleh = COALESCE(dibuat_oleh, ?)
+            WHERE id = ? AND status = 'menunggu_pembayaran'");
+        $stmt->execute([$adminId, $sewa['id']]);
+    } catch (PDOException $e) {
+        if ((int)($e->errorInfo[1] ?? 0) === 1062) {
+            throw new DomainException('Kamar atau penghuni ini sudah memiliki penyewaan aktif lain. Periksa data sebelum menyetujui.', 0, $e);
+        }
+        throw $e;
+    }
+    if ($stmt->rowCount() !== 1) {
+        throw new DomainException('Status penyewaan berubah. Muat ulang halaman.');
+    }
+    $db->prepare("UPDATE pemesanan SET status = 'disetujui', diproses_oleh = ?, tanggal_diproses = NOW()
+        WHERE id = ? AND status = 'menunggu'")->execute([$adminId, $pesan['id']]);
+    $db->prepare("UPDATE users u JOIN penghuni p ON p.user_id = u.id SET u.status = 'aktif'
+        WHERE p.id = ? AND u.role = 'penghuni'")->execute([$sewa['penghuni_id']]);
+    return true;
+}
+
 /** Dipanggil dalam transaksi yang sudah mengunci tagihan dan memeriksa pembayaran aktif. */
 function catat_pembayaran_baru(PDO $db, int $tagihanId, int $adminId, array $nilai, ?int $pengajuanId = null): int
 {
+    // Validasi sewa/pemesanan lebih dahulu agar pembayaran tidak tercatat untuk pemesanan batal.
+    aktifkan_sewa_pembayaran_pertama($db, $tagihanId, $adminId);
     $stmt = $db->prepare('INSERT INTO pembayaran
         (tanggal_bayar,nominal_dibayar,metode,keterangan,tagihan_id,dicatat_oleh) VALUES (?,?,?,?,?,?)');
     $stmt->execute([$nilai['tanggal_bayar'],$nilai['nominal_dibayar'],$nilai['metode'],$nilai['keterangan'],$tagihanId,$adminId]);

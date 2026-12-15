@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/penghuni.php';
 
-const SQL_RIWAYAT_TAGIHAN = 'SELECT t.*, s.penghuni_id, p.nama AS nama_penghuni, k.nomor AS nomor_kamar,
+const SQL_RIWAYAT_TAGIHAN = 'SELECT t.*, s.penghuni_id, s.status AS status_sewa, s.hari_jatuh_tempo,
+    p.nama AS nama_penghuni, k.nomor AS nomor_kamar,
     CASE WHEN pb.nominal_dibayar = t.jumlah THEN pb.tanggal_bayar END AS tanggal_bayar,
     a.id AS pengajuan_id, a.status_verifikasi AS status_pengajuan, a.catatan_admin AS alasan_pengajuan,
     pb.id AS pembayaran_sah_id FROM tagihan t JOIN penyewaan s ON s.id = t.penyewaan_id
@@ -19,6 +20,10 @@ function status_tagihan(array $tagihan, ?string $hariIni = null): string
 {
     if ($tagihan['tanggal_bayar'] !== null) {
         return 'lunas';
+    }
+    // Tagihan pertama dari pemesanan yang dibatalkan Admin tidak lagi ditagihkan.
+    if (($tagihan['status_sewa'] ?? null) === 'dibatalkan') {
+        return 'dibatalkan';
     }
     return ($hariIni ?? tanggal_hari_ini()) > $tagihan['jatuh_tempo'] ? 'terlambat' : 'belum_bayar';
 }
@@ -69,7 +74,7 @@ function get_tagihan_by_penghuni(int $penghuniId, string $pola = '%'): array
 function get_tagihan_berjalan(int $penghuniId, bool $sertakanTerbaru = false): ?array
 {
     $periode = substr(tanggal_hari_ini(), 0, 7);
-    $sql = SQL_RIWAYAT_TAGIHAN . " WHERE s.penghuni_id = ? AND s.status='aktif'";
+    $sql = SQL_RIWAYAT_TAGIHAN . " WHERE s.penghuni_id = ? AND s.status IN ('aktif','menunggu_pembayaran')";
     $params = [$penghuniId, $periode];
     if ($sertakanTerbaru) {
         $sql .= ' ORDER BY (pb.id IS NULL) DESC, (t.periode=?) DESC, (t.periode<=?) DESC,
@@ -90,7 +95,33 @@ function get_tagihan_berjalan(int $penghuniId, bool $sertakanTerbaru = false): ?
  */
 function get_tagihan_belum_lunas(): array
 {
-    return array_values(array_filter(get_semua_tagihan(), fn ($t) => $t['status'] !== 'lunas'));
+    return array_values(array_filter(get_semua_tagihan(), fn ($t) => !in_array($t['status'], ['lunas', 'dibatalkan'], true)));
+}
+
+/** Jatuh tempo bulan $periode untuk hari acuan sewa. Hari 29–31 memakai hari terakhir bulan pendek. */
+function jatuh_tempo_periode(string $periode, int $hariAcuan): string
+{
+    $akhir = akhir_bulan_tagihan($periode);
+    return sprintf('%s-%02d', $periode, min($hariAcuan, (int)substr($akhir, -2)));
+}
+
+function periode_berikutnya(string $periode): string
+{
+    return (new DateTimeImmutable($periode . '-01'))->modify('+1 month')->format('Y-m');
+}
+
+/**
+ * Rentang satu siklus tagihan: dari jatuh tempo periode ini sampai sehari sebelum
+ * jatuh tempo periode berikutnya. Contoh: mulai 14 Des 2026 -> 14 Des 2026 s.d. 13 Jan 2027.
+ *
+ * @return array{0:string,1:string}
+ */
+function rentang_periode_tagihan(array $tagihan): array
+{
+    $hari = (int)($tagihan['hari_jatuh_tempo'] ?? 0) ?: (int)substr($tagihan['jatuh_tempo'], 8, 2);
+    $berikutnya = jatuh_tempo_periode(periode_berikutnya($tagihan['periode']), $hari);
+    $akhir = (new DateTimeImmutable($berikutnya))->modify('-1 day')->format('Y-m-d');
+    return [$tagihan['jatuh_tempo'], $akhir];
 }
 
 /** Kalender lengkap, termasuk tahun berjalan dan tahun tanpa transaksi bulan tertentu. */
@@ -193,6 +224,120 @@ function siapkan_insert_tagihan(PDO $db): PDOStatement
         VALUES (?, ?, ?, ?, ?, ?)');
 }
 
+/**
+ * Tagihan pertama alur pemesanan: dibuat SEKALI di transaksi pemesanan, untuk sewa
+ * berstatus menunggu_pembayaran. Jatuh tempo = tanggal mulai sewa yang disepakati,
+ * nominal = harga sewa tersimpan (bukan input browser). Unik (penyewaan_id, periode)
+ * menolak duplikat.
+ */
+function buat_tagihan_pertama_pemesanan(PDO $db, int $sewaId): int
+{
+    if (!$db->inTransaction()) {
+        throw new LogicException('Tagihan pertama memerlukan transaksi pemesanan.');
+    }
+    $stmt = $db->prepare("SELECT tanggal_masuk, harga_sewa_disepakati FROM penyewaan
+        WHERE id=? AND status='menunggu_pembayaran' FOR UPDATE");
+    $stmt->execute([$sewaId]);
+    $sewa = $stmt->fetch();
+    if (!$sewa) {
+        throw new LogicException('Sewa pemesanan tidak ditemukan.');
+    }
+    $stmt = $db->prepare('SELECT COUNT(*) FROM tagihan WHERE penyewaan_id=?');
+    $stmt->execute([$sewaId]);
+    if ((int)$stmt->fetchColumn() > 0) {
+        throw new LogicException('Tagihan pertama sudah ada.');
+    }
+    siapkan_insert_tagihan($db)->execute([$sewaId, substr($sewa['tanggal_masuk'], 0, 7),
+        $sewa['harga_sewa_disepakati'], $sewa['tanggal_masuk'], 'Tagihan pertama pemesanan kamar', null]);
+    return (int)$db->lastInsertId();
+}
+
+/**
+ * Tagihan bulan berikutnya untuk sewa AKTIF hasil pemesanan online, mengikuti hari
+ * mulai sewa. Dibuat paling lambat H-7 jatuh tempo, satu periode setelah tagihan
+ * terakhir (tanpa membuat 12 bulan sekaligus). Sewa lama (input manual Admin) tetap
+ * memakai fitur "Buat Tagihan" agar data lama tidak dikonversi otomatis.
+ */
+function buat_tagihan_lanjutan_otomatis(PDO $db, string $hari): int
+{
+    $batas = (new DateTimeImmutable($hari))->modify('+7 days')->format('Y-m-d');
+    $daftar = $db->query("SELECT s.id, s.tanggal_keluar, s.hari_jatuh_tempo, s.harga_sewa_disepakati,
+            MAX(t.periode) AS periode_terakhir
+        FROM penyewaan s JOIN pemesanan m ON m.penyewaan_id = s.id
+        JOIN tagihan t ON t.penyewaan_id = s.id
+        WHERE s.status = 'aktif' GROUP BY s.id")->fetchAll();
+    $insert = $db->prepare("INSERT INTO tagihan (penyewaan_id, periode, jumlah, jatuh_tempo, keterangan, dibuat_oleh)
+        VALUES (?, ?, ?, ?, 'Tagihan bulanan otomatis', NULL) ON DUPLICATE KEY UPDATE id = id");
+    $dibuat = 0;
+    foreach ($daftar as $sewa) {
+        $periode = $sewa['periode_terakhir'];
+        // Batas 12 putaran hanya pengaman bila penjadwal lama tidak berjalan.
+        for ($i = 0; $i < 12; $i++) {
+            $periode = periode_berikutnya($periode);
+            $tempo = jatuh_tempo_periode($periode, (int)$sewa['hari_jatuh_tempo']);
+            if ($tempo > $batas || ($sewa['tanggal_keluar'] !== null && $tempo > $sewa['tanggal_keluar'])) {
+                break;
+            }
+            $insert->execute([$sewa['id'], $periode, $sewa['harga_sewa_disepakati'], $tempo]);
+            $dibuat += $insert->rowCount() === 1 ? 1 : 0;
+        }
+    }
+    return $dibuat;
+}
+
+/**
+ * Generator harian: tagihan lanjutan + notifikasi jatuh tempo. Dijalankan oleh
+ * database/buat-notifikasi.php (Task Scheduler) dan, sebagai cadangan, sekali per hari
+ * saat dashboard Admin / halaman penghuni dibuka. Aman dijalankan berulang.
+ *
+ * @return array{tagihan:int, notifikasi:int}|null null bila hari ini sudah dijalankan
+ */
+function jalankan_otomasi_tagihan(?string $hari = null, bool $paksa = false): ?array
+{
+    $hari ??= tanggal_hari_ini();
+    $db = koneksi_database();
+    $kunciPengaturan = 'otomasi_tagihan_terakhir';
+    if (!$paksa) {
+        $stmt = $db->prepare('SELECT nilai FROM pengaturan WHERE kunci = ?');
+        $stmt->execute([$kunciPengaturan]);
+        if ($stmt->fetchColumn() === $hari) {
+            return null;
+        }
+    }
+    $kunci = hash('sha256', DB_NAME . '/otomasi-tagihan');
+    $stmt = $db->prepare('SELECT GET_LOCK(?, 0)');
+    $stmt->execute([$kunci]);
+    if (!(int)$stmt->fetchColumn()) {
+        return null; // Proses lain sedang menjalankan generator.
+    }
+    try {
+        $db->beginTransaction();
+        $hasil = ['tagihan' => buat_tagihan_lanjutan_otomatis($db, $hari),
+            'notifikasi' => buat_notifikasi_tagihan($db, $hari)];
+        $db->prepare('INSERT INTO pengaturan (kunci, nilai) VALUES (?, ?) ON DUPLICATE KEY UPDATE nilai = ?')
+            ->execute([$kunciPengaturan, $hari, $hari]);
+        $db->commit();
+        return $hasil;
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $e;
+    } finally {
+        $db->prepare('SELECT RELEASE_LOCK(?)')->execute([$kunci]);
+    }
+}
+
+/** Pemanggil halaman web: kegagalan generator tidak boleh menggagalkan halaman. */
+function jalankan_otomasi_tagihan_aman(): void
+{
+    try {
+        jalankan_otomasi_tagihan();
+    } catch (Throwable $e) {
+        error_log('[Kos Aron] Otomasi tagihan gagal: ' . get_class($e) . ' ' . $e->getCode());
+    }
+}
+
 /** Ikut transaksi aktivasi. Gunakan bulan berikutnya bila tempo bulan masuk sudah lewat. */
 function buat_tagihan_pertama(PDO $db, int $sewaId, string $tanggalMasuk, int $adminId): void
 {
@@ -270,7 +415,7 @@ function ringkasan_tagihan_periode(?string $periode = null, ?string $akhir = nul
         COUNT(a.id) menunggu
         FROM tagihan t JOIN penyewaan s ON s.id=t.penyewaan_id
         LEFT JOIN pembayaran pb ON pb.tagihan_aktif_unik=t.id AND pb.nominal_dibayar=t.jumlah
-        LEFT JOIN pengajuan_pembayaran a ON a.tagihan_menunggu_unik=t.id WHERE 1=1";
+        LEFT JOIN pengajuan_pembayaran a ON a.tagihan_menunggu_unik=t.id WHERE s.status<>'dibatalkan'";
     $hari = tanggal_hari_ini();
     $params = [$hari,$hari,batas_pengingat_tagihan($hari)];
     if ($periode !== null) {

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/config.php';
 require_role('admin', '../login.php');
 require_once __DIR__ . '/../data/pengajuan-pembayaran.php';
+jalankan_otomasi_tagihan_aman(); // Sekali per hari: tagihan lanjutan + notifikasi jatuh tempo.
 
 $judulHalaman = 'Dashboard';
 $menuAktif    = 'dashboard';

@@ -10,4 +10,6 @@ foreach (['id', 'user_id', 'penghuni_id', 'kamar_id', 'penyewaan_id', 'tagihan_i
         exit('Akses ditolak.');
     }
 }
+require_once __DIR__ . '/../../data/tagihan.php';
+jalankan_otomasi_tagihan_aman(); // Sekali per hari: tagihan lanjutan + notifikasi jatuh tempo.
 $penghuniLogin = get_penghuni_login();

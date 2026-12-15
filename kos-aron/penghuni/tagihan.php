@@ -5,7 +5,8 @@ require_once __DIR__ . '/../data/pengajuan-pembayaran.php';
 $judulHalaman = 'Tagihan';
 $menuAktif    = 'tagihan';
 
-$sewaAktif = !empty($penghuniLogin['penyewaan_id']);
+$sewaTerhubung = !empty($penghuniLogin['penyewaan_id']);
+$sewaAktif = $penghuniLogin['status'] === 'aktif';
 [$bulan, $tahun, $pola] = filter_periode_tagihan($_GET);
 $daftarTahun = $penghuniLogin ? tahun_tagihan($penghuniLogin['id']) : [];
 $riwayatTagihan = $penghuniLogin ? get_tagihan_by_penghuni($penghuniLogin['id'], $pola) : [];
@@ -18,6 +19,7 @@ $galat = null;
 $pesan = $_SESSION['pesan_pengajuan_transfer'] ?? null;
 unset($_SESSION['pesan_pengajuan_transfer']);
 $dapatDiajukan = static fn (array $tagihan): bool => !$tagihan['pembayaran_sah_id']
+    && $tagihan['status'] !== 'dibatalkan'
     && $tagihan['jumlah'] !== '0.00' && $tagihan['status_pengajuan'] !== 'menunggu';
 $bisaAjukan = $pilihan && $dapatDiajukan($pilihan);
 if (isset($_GET['ajukan']) && !$pilihan) {
@@ -108,8 +110,11 @@ if ($penghuniLogin !== null) {
         </form>
     </section>
 <?php else: ?>
-    <?php if (!$sewaAktif): ?>
-        <p class="notice">Anda belum memiliki penyewaan aktif. Jika sudah mengajukan pemesanan, tunggu proses aktivasi penyewaan oleh Admin.</p>
+    <?php if (!$sewaTerhubung): ?>
+        <p class="notice">Anda belum memiliki penyewaan atau pemesanan yang berjalan. Pilih kamar di halaman <a href="../kamar.php">Kamar</a> untuk memesan.</p>
+    <?php elseif (!$sewaAktif): ?>
+        <p class="notice">Pemesanan Kamar <?= e($penghuniLogin['nomor']) ?> tersimpan. Bayar tagihan pertama di bawah lalu kirim bukti transfer;
+            penyewaan aktif setelah pembayaran disetujui Admin.</p>
     <?php elseif ($tanpaFilter && !$tagihanBerjalan): ?>
         <div class="notice notice--peringatan">
             Penyewaan kamar <?= e($penghuniLogin['nomor']) ?> sudah aktif. Tagihan untuk sewa ini belum tersedia.
