@@ -15,7 +15,9 @@ function data_laporan(string $pola, string $tanggalKamar): array
         // Pada hari pindah, penyewa yang mulai paling akhir mewakili kamar itu.
         $stmt = $db->prepare("WITH hunian AS (
             SELECT s.*, ROW_NUMBER() OVER (PARTITION BY kamar_id ORDER BY tanggal_masuk DESC, id DESC) AS urutan
-            FROM penyewaan s WHERE tanggal_masuk <= ? AND (tanggal_keluar IS NULL OR tanggal_keluar > ?)
+            FROM penyewaan s WHERE s.status IN ('aktif','selesai') -- pemesanan menunggu/batal belum menghuni
+                AND (tanggal_masuk <= ? OR (s.status = 'aktif' AND ? = ?)) -- hari ini: sewa aktif mulai mendatang
+                AND (tanggal_keluar IS NULL OR tanggal_keluar > ?)
         ), inventaris AS (
             SELECT k.nomor, COALESCE(h.harga_sewa_disepakati,k.harga) harga, p.nama,
                 CASE WHEN ? = ? THEN " . SQL_KETERSEDIAAN_KAMAR . "
@@ -26,7 +28,8 @@ function data_laporan(string $pola, string $tanggalKamar): array
                 SELECT 1 FROM penyewaan lama WHERE lama.kamar_id = k.id AND lama.tanggal_masuk <= ?)
         ) SELECT inventaris.*, COUNT(*) OVER () total, SUM(status='terisi') OVER () terisi,
             SUM(status='kosong') OVER () kosong, SUM(status='dipesan') OVER () dipesan, SUM(status='perawatan') OVER () perawatan FROM inventaris ORDER BY nomor");
-        $stmt->execute([$tanggalKamar, $tanggalKamar, $tanggalKamar, tanggal_hari_ini(), $tanggalKamar, $tanggalKamar]);
+        $hariIni = tanggal_hari_ini();
+        $stmt->execute([$tanggalKamar, $tanggalKamar, $hariIni, $tanggalKamar, $tanggalKamar, $hariIni, $tanggalKamar, $tanggalKamar]);
         $kamar = $stmt->fetchAll();
         $db->commit();
         return [$ringkasan, $tagihan, $kamar];

@@ -45,7 +45,7 @@ function reset_password_penghuni(int $penghuniId, int $adminId): string
         if (!$akun || $akun['role'] !== 'penghuni' || $akun['status'] !== 'aktif') {
             throw new DomainException('Akun penghuni aktif tidak ditemukan.');
         }
-        $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' FOR SHARE");
+        $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' LOCK IN SHARE MODE");
         $stmt->execute([$adminId]);
         if (!$stmt->fetchColumn()) {
             throw new DomainException('Hanya Admin aktif yang dapat mereset password.');

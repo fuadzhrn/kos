@@ -156,7 +156,7 @@ function verifikasi_pengajuan_transfer(int $id, int $adminId, string $aksi, stri
     $db = koneksi_database();
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' FOR SHARE");
+        $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' LOCK IN SHARE MODE");
         $stmt->execute([$adminId]);
         if (!$stmt->fetchColumn()) {
             throw new DomainException('Hanya Admin aktif yang dapat memverifikasi pembayaran.');

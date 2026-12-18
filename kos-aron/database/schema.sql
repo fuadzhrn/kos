@@ -2,26 +2,18 @@
 -- Sistem Informasi Kos Aron — Skema Database
 -- db_kos_aron
 -- ----------------------------------------------------------
--- Diturunkan dari rancangan yang disetujui di
--- docs/02-rancangan-database.md dan docs/erd.drawio.
+-- File ini adalah SATU-SATUNYA sumber struktur database setelah
+-- revisi alur (registrasi+pemesanan, pembayaran, aktivasi penyewaan).
+-- Seluruh migrasi tahap pengembangan sudah DIGABUNG ke sini, jadi
+-- cukup jalankan file ini untuk membuat database baru yang lengkap.
 --
--- PERUBAHAN TERHADAP RANCANGAN YANG DISETUJUI (didokumentasikan,
--- lihat juga docs/02-rancangan-database.md bagian "Perubahan pada
--- tahap implementasi"):
---   - Kolom nominal uang (kamar.harga, penyewaan.harga_sewa_disepakati,
---     tagihan.jumlah, pembayaran.nominal_dibayar) diubah dari
---     INT UNSIGNED menjadi DECIMAL(12,2), sesuai instruksi tahap
---     implementasi ini ("gunakan DECIMAL untuk nominal uang").
---     Tidak ada tabel, kolom, PK/FK, atau relasi lain yang berubah.
---   - DECIMAL di MySQL 8 tidak lagi disarankan dipasangkan dengan
---     UNSIGNED (akan dihapus di versi mendatang), sehingga validasi
---     "tidak boleh negatif" dipindah ke CHECK constraint.
+-- Nominal uang memakai DECIMAL(12,2); larangan nilai negatif dijaga
+-- lewat CHECK constraint.
 --
--- Urutan CREATE TABLE mengikuti urutan dependensi FK (induk dahulu).
--- Aman dijalankan berulang kali (DROP TABLE IF EXISTS di awal) HANYA
--- pada database pengujian/baru — lihat docs/05-panduan-import-database.md
--- untuk peringatan sebelum menjalankan ulang pada database yang sudah
--- berisi data sungguhan.
+-- Urutan CREATE TABLE mengikuti dependensi FK (induk dahulu).
+-- DROP TABLE di awal membuat file aman dijalankan ulang HANYA pada
+-- database pengujian/baru — JANGAN jalankan ulang pada database yang
+-- sudah berisi data sungguhan (lihat docs/05-panduan-import-database.md).
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS db_kos_aron
@@ -34,9 +26,12 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS notifikasi;
 DROP TABLE IF EXISTS pembayaran_audit;
+DROP TABLE IF EXISTS pemesanan;
+DROP TABLE IF EXISTS pengajuan_pembayaran;
 DROP TABLE IF EXISTS pembayaran;
 DROP TABLE IF EXISTS tagihan;
 DROP TABLE IF EXISTS penyewaan;
+DROP TABLE IF EXISTS calon_penghuni;
 DROP TABLE IF EXISTS penghuni;
 DROP TABLE IF EXISTS kamar;
 DROP TABLE IF EXISTS pengaturan;
@@ -46,35 +41,29 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- ------------------------------------------------------------
 -- 1. users — akun login admin & penghuni
+--    password_reset_required: 1 memaksa penghuni mengganti password
+--    sementara (hasil reset Admin) pada login berikutnya.
 -- ------------------------------------------------------------
 CREATE TABLE users (
-    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    username        VARCHAR(50)     NOT NULL,
-    password_hash   VARCHAR(255)    NOT NULL,
-    password_reset_required TINYINT(1) NOT NULL DEFAULT 0,
-    role            ENUM('admin', 'penghuni') NOT NULL,
-    nama            VARCHAR(100)    NOT NULL,
-    status          ENUM('aktif', 'nonaktif') NOT NULL DEFAULT 'aktif',
-    last_login_at   DATETIME        NULL,
-    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id                      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    username                VARCHAR(50)     NOT NULL,
+    password_hash           VARCHAR(255)    NOT NULL,
+    password_reset_required TINYINT(1)      NOT NULL DEFAULT 0,
+    role                    ENUM('admin', 'penghuni') NOT NULL,
+    nama                    VARCHAR(100)    NOT NULL,
+    status                  ENUM('aktif', 'nonaktif') NOT NULL DEFAULT 'aktif',
+    last_login_at           DATETIME        NULL,
+    created_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_users_username (username),
     KEY idx_users_role (role)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 2. kamar
+-- 2. kamar — status hunian DIHITUNG dari penyewaan aktif/pemesanan,
+--    kolom `kondisi` (aktif/perawatan) diatur manual oleh admin.
 -- ------------------------------------------------------------
--- PERUBAHAN (tahap backend Data Kamar, didokumentasikan di
--- docs/02-rancangan-database.md §2.13): kolom `status` (kosong/terisi)
--- DIHAPUS -- nilai itu sekarang SELALU dihitung dari ada/tidaknya baris
--- `penyewaan` berstatus 'aktif' untuk kamar ini (lihat data/kamar.php),
--- tidak lagi disimpan sebagai kolom yang bisa diisi manual lewat form dan
--- berisiko bertentangan dengan data penyewaan yang sebenarnya. Kolom
--- `kondisi` (BARU) adalah hal yang BERBEDA: status OPERASIONAL yang
--- memang diatur manual oleh admin (kamar sedang direnovasi/diperbaiki),
--- independen dari ketersediaan penyewaan.
 CREATE TABLE kamar (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     nomor       VARCHAR(10)     NOT NULL,
@@ -93,7 +82,7 @@ CREATE TABLE kamar (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 3. penghuni — biodata saja (riwayat sewa ada di tabel penyewaan)
+-- 3. penghuni — biodata (riwayat sewa ada di tabel penyewaan)
 -- ------------------------------------------------------------
 CREATE TABLE penghuni (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -113,7 +102,25 @@ CREATE TABLE penghuni (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 4. penyewaan — riwayat penempatan penghuni di suatu kamar
+-- 4. calon_penghuni — kontak pengaju pada setiap pemesanan publik
+-- ------------------------------------------------------------
+CREATE TABLE calon_penghuni (
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    nama_lengkap    VARCHAR(100)    NOT NULL,
+    nomor_telepon   VARCHAR(20)     NOT NULL,
+    email           VARCHAR(100)    NULL,
+    tanggal_daftar  DATE            NOT NULL,
+    created_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_calon_telepon (nomor_telepon, created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 5. penyewaan — penempatan penghuni di kamar.
+--    status 'menunggu_pembayaran': pemesanan online yang belum lunas;
+--    'aktif': pembayaran pertama disetujui; 'dibatalkan': pemesanan batal.
+--    Kolom generated menjamin hanya SATU sewa 'aktif' per kamar/penghuni.
 -- ------------------------------------------------------------
 CREATE TABLE penyewaan (
     id                      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -128,16 +135,8 @@ CREATE TABLE penyewaan (
     dibuat_oleh             BIGINT UNSIGNED NULL,
     created_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    -- Kolom generated: hanya bernilai non-NULL saat status = 'aktif'.
-    -- MySQL mengizinkan banyak NULL pada UNIQUE INDEX, sehingga baris
-    -- 'selesai' tidak saling membentur, tetapi hanya SATU baris 'aktif'
-    -- per kamar / per penghuni yang boleh ada di waktu yang sama.
-    kamar_aktif_unik        BIGINT UNSIGNED GENERATED ALWAYS AS (
-        IF(status = 'aktif', kamar_id, NULL)
-    ) VIRTUAL,
-    penghuni_aktif_unik     BIGINT UNSIGNED GENERATED ALWAYS AS (
-        IF(status = 'aktif', penghuni_id, NULL)
-    ) VIRTUAL,
+    kamar_aktif_unik        BIGINT UNSIGNED GENERATED ALWAYS AS (IF(status = 'aktif', kamar_id, NULL)) VIRTUAL,
+    penghuni_aktif_unik     BIGINT UNSIGNED GENERATED ALWAYS AS (IF(status = 'aktif', penghuni_id, NULL)) VIRTUAL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_kamar_aktif (kamar_aktif_unik),
     UNIQUE KEY uq_penghuni_aktif (penghuni_aktif_unik),
@@ -158,9 +157,8 @@ CREATE TABLE penyewaan (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 5. tagihan — status (lunas/terlambat/belum_bayar) DIHITUNG lewat
---    query/VIEW dari ada-tidaknya baris pembayaran, TIDAK disimpan
---    sebagai kolom, supaya tidak ada status yang bisa basi/tidak sinkron.
+-- 6. tagihan — status (lunas/terlambat/belum_bayar) DIHITUNG dari
+--    ada-tidaknya pembayaran, tidak disimpan sebagai kolom.
 -- ------------------------------------------------------------
 CREATE TABLE tagihan (
     id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -187,21 +185,21 @@ CREATE TABLE tagihan (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 6. pembayaran — satu tagihan maksimal satu pembayaran (tidak ada cicilan)
+-- 7. pembayaran — satu tagihan maksimal satu pembayaran sah.
 -- ------------------------------------------------------------
 CREATE TABLE pembayaran (
     id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     tagihan_id          BIGINT UNSIGNED NOT NULL,
-    tanggal_bayar        DATE            NOT NULL,
-    nominal_dibayar      DECIMAL(12, 2)  NOT NULL,
+    tanggal_bayar       DATE            NOT NULL,
+    nominal_dibayar     DECIMAL(12, 2)  NOT NULL,
     metode              ENUM('tunai', 'transfer') NOT NULL,
     keterangan          VARCHAR(255)    NULL,
     dicatat_oleh        BIGINT UNSIGNED NOT NULL,
+    status              ENUM('sah', 'dibatalkan') NOT NULL DEFAULT 'sah',
     created_at          TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    status              ENUM('sah','dibatalkan') NOT NULL DEFAULT 'sah',
     tagihan_aktif_unik  BIGINT UNSIGNED GENERATED ALWAYS AS (IF(status = 'sah', tagihan_id, NULL)) VIRTUAL,
+    PRIMARY KEY (id),
     UNIQUE KEY uq_pembayaran_tagihan_aktif (tagihan_aktif_unik),
     KEY idx_pembayaran_tagihan (tagihan_id),
     KEY idx_pembayaran_tanggal (tanggal_bayar),
@@ -214,29 +212,118 @@ CREATE TABLE pembayaran (
     CONSTRAINT chk_pembayaran_nominal CHECK (nominal_dibayar >= 0)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS pembayaran_audit (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    pembayaran_id BIGINT UNSIGNED NOT NULL,
-    aksi ENUM('catat','koreksi','batal') NOT NULL,
-    admin_id BIGINT UNSIGNED NOT NULL,
-    waktu TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    alasan VARCHAR(255) NULL,
-    sebelum JSON NULL,
-    sesudah JSON NOT NULL,
-    KEY idx_audit_pembayaran (pembayaran_id, id),
-    CONSTRAINT fk_audit_pembayaran FOREIGN KEY (pembayaran_id) REFERENCES pembayaran(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_audit_admin FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- ------------------------------------------------------------
+-- 8. pengajuan_pembayaran — bukti transfer yang diunggah penghuni,
+--    menunggu verifikasi admin. Bukti disimpan sebagai BLOB.
+-- ------------------------------------------------------------
+CREATE TABLE pengajuan_pembayaran (
+    id                      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tagihan_id              BIGINT UNSIGNED NOT NULL,
+    penghuni_id             BIGINT UNSIGNED NOT NULL,
+    tanggal_transfer        DATE            NOT NULL,
+    nominal_diajukan      DECIMAL(12, 2)  NOT NULL,
+    metode                  ENUM('transfer') NOT NULL DEFAULT 'transfer',
+    nama_pengirim           VARCHAR(100)    NULL,
+    nama_bukti              VARCHAR(40)     NOT NULL,
+    mime_bukti              ENUM('image/jpeg', 'image/png', 'image/webp') NOT NULL,
+    bukti_pembayaran        MEDIUMBLOB      NOT NULL,
+    status_verifikasi       ENUM('menunggu', 'disetujui', 'ditolak') NOT NULL DEFAULT 'menunggu',
+    keterangan              VARCHAR(255)    NULL,
+    catatan_admin           VARCHAR(255)    NULL,
+    diverifikasi_oleh       BIGINT UNSIGNED NULL,
+    diverifikasi_pada       DATETIME        NULL,
+    pembayaran_id           BIGINT UNSIGNED NULL,
+    created_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    tagihan_menunggu_unik   BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status_verifikasi = 'menunggu' THEN tagihan_id END) STORED,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_pengajuan_menunggu (tagihan_menunggu_unik),
+    UNIQUE KEY uq_pengajuan_pembayaran_sah (pembayaran_id),
+    KEY idx_pengajuan_penghuni (penghuni_id, id),
+    KEY idx_pengajuan_status (status_verifikasi, id),
+    KEY fk_pengajuan_tagihan (tagihan_id),
+    KEY fk_pengajuan_admin (diverifikasi_oleh),
+    CONSTRAINT fk_pengajuan_tagihan FOREIGN KEY (tagihan_id) REFERENCES tagihan (id),
+    CONSTRAINT fk_pengajuan_penghuni FOREIGN KEY (penghuni_id) REFERENCES penghuni (id),
+    CONSTRAINT fk_pengajuan_admin FOREIGN KEY (diverifikasi_oleh) REFERENCES users (id),
+    CONSTRAINT fk_pengajuan_pembayaran_sah FOREIGN KEY (pembayaran_id) REFERENCES pembayaran (id),
+    CONSTRAINT chk_pengajuan_nominal CHECK (nominal_diajukan > 0)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 7. notifikasi
+-- 9. pemesanan — pengajuan kamar dari website publik. Terhubung ke
+--    penyewaan (menunggu_pembayaran) yang dibuat bersamaan. Kolom
+--    generated menahan kamar selama pemesanan belum selesai.
+-- ------------------------------------------------------------
+CREATE TABLE pemesanan (
+    id                      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    kode_pemesanan          CHAR(19)        NOT NULL,
+    calon_penghuni_id       BIGINT UNSIGNED NOT NULL,
+    kamar_id                BIGINT UNSIGNED NOT NULL,
+    tanggal_pengajuan       DATETIME        NOT NULL,
+    rencana_tanggal_masuk   DATE            NOT NULL,
+    status                  ENUM('menunggu', 'disetujui', 'ditolak', 'dibatalkan') NOT NULL DEFAULT 'menunggu',
+    catatan_pemesan         VARCHAR(500)    NULL,
+    catatan_admin           VARCHAR(500)    NULL,
+    diproses_oleh           BIGINT UNSIGNED NULL,
+    tanggal_diproses        DATETIME        NULL,
+    penyewaan_id            BIGINT UNSIGNED NULL,
+    created_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    kamar_ditahan_unik      BIGINT UNSIGNED GENERATED ALWAYS AS (CASE
+        WHEN status = 'menunggu' AND penyewaan_id IS NOT NULL THEN kamar_id
+        WHEN status = 'disetujui' AND penyewaan_id IS NULL THEN kamar_id
+        END) STORED,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_pemesanan_kode (kode_pemesanan),
+    UNIQUE KEY uq_pemesanan_sewa (penyewaan_id),
+    UNIQUE KEY uq_pemesanan_tahan (kamar_ditahan_unik),
+    KEY idx_pemesanan_antrian (status, tanggal_pengajuan),
+    KEY fk_pemesanan_calon (calon_penghuni_id),
+    KEY fk_pemesanan_kamar (kamar_id),
+    KEY fk_pemesanan_admin (diproses_oleh),
+    CONSTRAINT fk_pemesanan_calon FOREIGN KEY (calon_penghuni_id) REFERENCES calon_penghuni (id),
+    CONSTRAINT fk_pemesanan_kamar FOREIGN KEY (kamar_id) REFERENCES kamar (id),
+    CONSTRAINT fk_pemesanan_admin FOREIGN KEY (diproses_oleh) REFERENCES users (id),
+    CONSTRAINT fk_pemesanan_sewa FOREIGN KEY (penyewaan_id) REFERENCES penyewaan (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 10. pembayaran_audit — jejak keputusan pembayaran & verifikasi.
+-- ------------------------------------------------------------
+CREATE TABLE pembayaran_audit (
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    pembayaran_id   BIGINT UNSIGNED NULL,
+    aksi            ENUM('catat', 'koreksi', 'batal', 'terima', 'tolak') NOT NULL,
+    admin_id        BIGINT UNSIGNED NOT NULL,
+    waktu           TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    alasan          VARCHAR(255)    NULL,
+    sebelum         JSON            NULL,
+    sesudah         JSON            NOT NULL,
+    pengajuan_id    BIGINT UNSIGNED NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_audit_keputusan_pengajuan (pengajuan_id),
+    KEY idx_audit_pembayaran (pembayaran_id, id),
+    KEY fk_audit_admin (admin_id),
+    CONSTRAINT fk_audit_pembayaran FOREIGN KEY (pembayaran_id) REFERENCES pembayaran (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_audit_admin FOREIGN KEY (admin_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_audit_pengajuan FOREIGN KEY (pengajuan_id) REFERENCES pengajuan_pembayaran (id),
+    CONSTRAINT chk_audit_referensi CHECK (
+        (aksi = 'tolak' AND pengajuan_id IS NOT NULL AND pembayaran_id IS NULL)
+        OR (aksi = 'terima' AND pengajuan_id IS NOT NULL AND pembayaran_id IS NOT NULL)
+        OR (aksi IN ('catat', 'koreksi', 'batal') AND pembayaran_id IS NOT NULL AND pengajuan_id IS NULL)
+    )
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 11. notifikasi — pengingat jatuh tempo & status pembayaran.
 -- ------------------------------------------------------------
 CREATE TABLE notifikasi (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     penghuni_id BIGINT UNSIGNED NOT NULL,
     tagihan_id  BIGINT UNSIGNED NULL,
-    tipe        ENUM('pengingat', 'terlambat', 'lunas') NOT NULL,
-    peristiwa   VARCHAR(40) NOT NULL DEFAULT 'lama',
+    tipe        ENUM('pengingat', 'terlambat', 'lunas', 'verifikasi') NOT NULL,
+    peristiwa   VARCHAR(40)     NOT NULL DEFAULT 'lama',
     judul       VARCHAR(100)    NOT NULL,
     pesan       TEXT            NOT NULL,
     tanggal     DATE            NOT NULL,
@@ -255,7 +342,8 @@ CREATE TABLE notifikasi (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 8. pengaturan — key-value, info kos yang dapat diubah admin
+-- 12. pengaturan — key-value info kos yang dapat diubah admin.
+--     (Juga menyimpan penanda otomasi tagihan harian.)
 -- ------------------------------------------------------------
 CREATE TABLE pengaturan (
     kunci           VARCHAR(50)     NOT NULL,

@@ -208,7 +208,7 @@ function batalkan_pemesanan_online(int $pemesananId, int $penghuniId, string $al
         throw new DomainException('Alasan pembatalan wajib diisi.');
     }
     transaksi_pemesanan(function (PDO $db) use ($pemesananId, $penghuniId, $alasan, $adminId) {
-        $admin = kueri_pemesanan($db, "SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' FOR SHARE",
+        $admin = kueri_pemesanan($db, "SELECT id FROM users WHERE id=? AND role='admin' AND status='aktif' LOCK IN SHARE MODE",
             [$adminId])->fetchColumn();
         if (!$admin) {
             throw new DomainException('Hanya Admin aktif yang dapat membatalkan pemesanan.');

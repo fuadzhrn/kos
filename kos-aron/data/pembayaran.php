@@ -222,7 +222,7 @@ function proses_pembayaran(string $aksi, int $adminId, array $form): int
     $db = koneksi_database();
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare("SELECT id FROM users WHERE id = ? AND role = 'admin' AND status = 'aktif' FOR SHARE");
+        $stmt = $db->prepare("SELECT id FROM users WHERE id = ? AND role = 'admin' AND status = 'aktif' LOCK IN SHARE MODE");
         $stmt->execute([$adminId]);
         if (!$stmt->fetchColumn()) {
             throw new DomainException('Pembayaran hanya dapat diproses oleh admin aktif.');
