@@ -34,7 +34,7 @@ require __DIR__ . '/includes/header.php';
     <div class="filter-field">
         <label for="jenis">Laporan</label>
         <select id="jenis" name="jenis" class="form-control">
-            <?php foreach (['pembayaran'=>'Pembayaran', 'kamar'=>'Kamar', 'semua'=>'Pembayaran dan kamar'] as $kode => $nama): ?>
+            <?php foreach (['pembayaran'=>'Transaksi', 'kamar'=>'Kamar', 'semua'=>'Transaksi dan Kamar'] as $kode => $nama): ?>
                 <option value="<?= e($kode) ?>" <?= $jenisDipilih === $kode ? 'selected' : '' ?>><?= e($nama) ?></option>
             <?php endforeach; ?>
         </select>

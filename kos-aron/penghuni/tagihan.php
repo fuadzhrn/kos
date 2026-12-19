@@ -211,7 +211,7 @@ if ($penghuniLogin !== null) {
 
                                     <?php if ($t['status_pengajuan'] !== null): ?>
                                         <span><?= e(label_status_pengajuan($t['status_pengajuan'])) ?></span>
-                                        <a class="tabel__sub" href="../bukti-transfer.php?pengajuan=<?= (int)$t['pengajuan_id'] ?>">Lihat bukti</a>
+                                        <a class="tabel__sub" href="../bukti-transfer.php?pengajuan=<?= (int)$t['pengajuan_id'] ?>" data-lihat-bukti="<?= data_bukti_json(['id' => $t['pengajuan_id'], 'nomor_kamar' => $t['nomor_kamar'], 'periode' => $t['periode'], 'jumlah' => $t['jumlah'], 'status_pengajuan' => $t['status_pengajuan'], 'alasan_pengajuan' => $t['alasan_pengajuan']], false) ?>">Lihat bukti</a>
                                         <?php if ($t['status_pengajuan'] === 'ditolak' && $t['alasan_pengajuan'] !== null): ?>
                                             <span class="tabel__sub"><?= e($t['alasan_pengajuan']) ?></span>
                                         <?php endif; ?>
@@ -230,5 +230,7 @@ if ($penghuniLogin !== null) {
 
     <?php endif; ?>
 <?php endif; ?>
+
+<?php $untukAdmin = false; require __DIR__ . '/../includes/modal-bukti.php'; ?>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

@@ -138,4 +138,6 @@ require __DIR__ . '/includes/header.php';
     </div>
 </dialog>
 
+<?php $untukAdmin = false; require __DIR__ . '/../includes/modal-bukti.php'; ?>
+
 <?php require __DIR__ . '/includes/footer.php'; ?>

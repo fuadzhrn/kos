@@ -1263,6 +1263,95 @@ input[readonly].form-control {
     color: var(--heading);
 }
 
+/* 9. Polesan tampilan ------------------------------------------
+   Aksen garis + bayangan tipis pada kartu & panel, tabel berbaris
+   belang, dan gaya modal "Lihat Bukti". Hanya visual; tidak mengubah
+   struktur HTML atau perilaku. */
+.stat-card {
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05);
+}
+
+/* Garis aksen biru di atas kartu statistik supaya tidak terlalu polos. */
+.stat-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: var(--primary);
+}
+
+.panel {
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05);
+}
+
+/* Baris tabel dibuat belang + menyala saat disorot agar lebih mudah dibaca. */
+.tabel tbody tr:nth-child(even) td {
+    background: var(--bg-secondary);
+}
+
+.tabel tbody tr:hover td {
+    background: var(--soft-gray);
+}
+
+/* Modal Lihat Bukti (gambar bukti transfer tampil di tengah layar). */
+.modal--bukti {
+    width: min(560px, calc(100% - 32px));
+}
+
+.bukti-gambar {
+    display: block;
+    margin-bottom: 16px;
+    text-align: center;
+}
+
+.bukti-gambar img {
+    max-width: 100%;
+    max-height: 56vh;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--bg-secondary);
+}
+
+.bukti-kosong {
+    margin-bottom: 16px;
+    padding: 18px 16px;
+    text-align: center;
+    background: var(--bg-secondary);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-card);
+}
+
+.modal__foot--bukti {
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+.bukti-tolak {
+    flex: 1 1 100%;
+    order: 3;
+}
+
+.bukti-tolak > summary {
+    display: inline-flex;
+    align-items: center;
+    list-style: none;
+    cursor: pointer;
+}
+
+.bukti-tolak > summary::-webkit-details-marker {
+    display: none;
+}
+
+.bukti-tolak[open] > summary {
+    margin-bottom: 12px;
+}
+
+.bukti-tolak .form-group {
+    margin-bottom: 12px;
+}
+
 /* 10. Cetak (Laporan) ------------------------------------------ */
 @media print {
     @page { size: A4 landscape; margin: 12mm; }
@@ -1313,6 +1402,11 @@ input[readonly].form-control {
     .tabel-wrap {
         overflow: visible;
     }
+
+    /* Hilangkan belang & bayangan saat dicetak agar hemat tinta dan rapi. */
+    .stat-card { box-shadow: none; }
+    .tabel tbody tr:nth-child(even) td,
+    .tabel tbody tr:hover td { background: transparent; }
 
     .tabel--lebar {
         min-width: 0;

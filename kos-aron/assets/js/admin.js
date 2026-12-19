@@ -315,6 +315,121 @@
     }
 
     /* ------------------------------------------------------
+       Modal Lihat Bukti Pembayaran (<dialog id="modal-bukti">).
+       Dibuka oleh tombol [data-lihat-bukti] (atribut JSON dari
+       data_bukti_json()). Gambar bukti selalu diambil dari
+       ../bukti-transfer.php?pengajuan=ID (hak akses diperiksa di server).
+       Tanpa JavaScript tombol tetap tautan biasa ke bukti/halaman detail.
+       Di sisi admin, tombol Terima/Tolak mengirim ke verifikasi-pembayaran.php
+       (server tetap memeriksa seluruh aturan keputusan).
+       ------------------------------------------------------ */
+    function initModalBukti() {
+        var dialog = document.getElementById('modal-bukti');
+        if (!dialog || typeof dialog.showModal !== 'function') return;
+        initDialogDasar(dialog);
+
+        var img = dialog.querySelector('[data-bukti-img]');
+        var link = dialog.querySelector('[data-bukti-link]');
+        var linkFoot = dialog.querySelector('[data-bukti-link-foot]');
+        var kosong = dialog.querySelector('[data-bukti-kosong]');
+        var kosongLink = dialog.querySelector('[data-bukti-kosong-link]');
+        var statusEl = dialog.querySelector('[data-bukti-status]');
+        var terima = dialog.querySelector('[data-bukti-terima]');
+        var tolakWrap = dialog.querySelector('[data-bukti-tolak-wrap]');
+        var tolak = dialog.querySelector('[data-bukti-tolak]');
+        var peringatan = dialog.querySelector('[data-bukti-peringatan]');
+        var detail = dialog.querySelector('[data-bukti-detail]');
+
+        if (img) {
+            img.addEventListener('error', function () {
+                img.hidden = true;
+                if (kosong) kosong.hidden = false;
+            });
+        }
+
+        function teks(attr, val) {
+            var el = dialog.querySelector('[' + attr + ']');
+            if (el) el.textContent = val || '—';
+        }
+        // Baris opsional: disembunyikan jika nilainya kosong.
+        function baris(attrBaris, attrNilai, val) {
+            var row = dialog.querySelector('[' + attrBaris + ']');
+            if (!row) return;
+            row.hidden = !val;
+            if (val) {
+                var dd = dialog.querySelector('[' + attrNilai + ']');
+                if (dd) dd.textContent = val;
+            }
+        }
+
+        function isi(d) {
+            var imgUrl = '../bukti-transfer.php?pengajuan=' + d.id;
+            if (img) { img.hidden = false; img.src = imgUrl; }
+            if (kosong) kosong.hidden = true;
+            if (link) link.href = imgUrl;
+            if (linkFoot) linkFoot.href = imgUrl;
+            if (kosongLink) {
+                kosongLink.innerHTML = '';
+                var a = document.createElement('a');
+                a.href = imgUrl; a.target = '_blank'; a.rel = 'noopener';
+                a.textContent = 'Buka di tab baru.';
+                kosongLink.appendChild(a);
+            }
+
+            teks('data-bukti-nama', d.nama);
+            teks('data-bukti-kamar', d.kamar);
+            teks('data-bukti-periode', d.periode);
+            teks('data-bukti-nominal-tagihan', d.nominalTagihan);
+            teks('data-bukti-nominal', d.nominal);
+            baris('data-bukti-tanggal-baris', 'data-bukti-tanggal', d.tanggal);
+            baris('data-bukti-pengirim-baris', 'data-bukti-pengirim', d.pengirim);
+            baris('data-bukti-metode-baris', 'data-bukti-metode', d.metode);
+            baris('data-bukti-keterangan-baris', 'data-bukti-keterangan', d.keterangan);
+            baris('data-bukti-catatan-baris', 'data-bukti-catatan', d.catatan);
+            baris('data-bukti-admin-baris', 'data-bukti-admin', d.admin);
+
+            if (statusEl) {
+                statusEl.textContent = d.statusLabel;
+                statusEl.className = 'badge badge--' + d.statusKind;
+            }
+
+            var aksiUrl = 'verifikasi-pembayaran.php?id=' + d.id;
+            if (detail) detail.href = aksiUrl;
+            if (terima) {
+                terima.hidden = !(d.aksiBisa && !d.adaSah && d.nominalCocok);
+                terima.action = aksiUrl;
+            }
+            if (tolakWrap) {
+                tolakWrap.hidden = !d.aksiBisa;
+                tolakWrap.open = false;
+                if (tolak) tolak.action = aksiUrl;
+            }
+            if (peringatan) {
+                var pesan = '';
+                if (d.aksiBisa && d.adaSah) {
+                    pesan = 'Tagihan ini sudah memiliki pembayaran sah. Periksa transaksi sebelum menolak pengajuan yang bertentangan.';
+                } else if (d.aksiBisa && !d.nominalCocok) {
+                    pesan = 'Nominal pengajuan berbeda dari nominal penuh tagihan.';
+                }
+                peringatan.textContent = pesan;
+                peringatan.hidden = pesan === '';
+            }
+        }
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-lihat-bukti]'), function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                try {
+                    isi(JSON.parse(btn.getAttribute('data-lihat-bukti')));
+                } catch (err) {
+                    return; // JSON tidak valid: biarkan tautan cadangan (href) bekerja saat tanpa JS
+                }
+                dialog.showModal();
+            });
+        });
+    }
+
+    /* ------------------------------------------------------
        Tampilkan / sembunyikan password. Sama seperti assets/js/main.js
        (dipakai login.php), diduplikasi di sini supaya halaman di dalam
        admin/ dan penghuni/ (yang memuat admin.js, bukan main.js) juga
@@ -382,6 +497,7 @@
         initModalTagihan();
         initModalPembayaran();
         initModalDetailPembayaran();
+        initModalBukti();
         initTogglePassword();
         initFormPassword();
         initCetak();

@@ -44,12 +44,12 @@
                             <?php endif; ?>
                         </td>
                         <td data-label="Aksi">
-                            <?php if ($untukAdmin): ?><a class="btn btn-outline btn-sm" href="verifikasi-pembayaran.php?id=<?= (int)$baris['id'] ?>">Detail</a><?php endif; ?>
+                            <?php if ($untukAdmin): ?><a class="btn btn-outline btn-sm" href="verifikasi-pembayaran.php?id=<?= (int)$baris['id'] ?>" data-lihat-bukti="<?= data_bukti_json($baris, true) ?>">Detail</a><?php endif; ?>
                             <?php if (!$untukAdmin && !isset($terlihat[$tagihanId]) && $statusBaris === 'ditolak' && !$baris['pembayaran_sah_id'] && $baris['jumlah'] !== '0.00'): ?>
                                 <a class="btn btn-outline btn-sm" href="tagihan.php?ajukan=<?= $tagihanId ?>#pengajuan">Ajukan Ulang Pembayaran</a>
                             <?php endif; ?>
                             <?php if (!$untukAdmin): ?>
-                                <a class="btn btn-outline btn-sm" href="../bukti-transfer.php?pengajuan=<?= (int)$baris['id'] ?>">Lihat bukti</a>
+                                <a class="btn btn-outline btn-sm" href="../bukti-transfer.php?pengajuan=<?= (int)$baris['id'] ?>" data-lihat-bukti="<?= data_bukti_json($baris, false) ?>">Lihat bukti</a>
                                 <?php if ($baris['keterangan'] !== null): ?><span class="tabel__sub"><?= e($baris['keterangan']) ?></span><?php endif; ?>
                             <?php endif; ?>
                         </td>

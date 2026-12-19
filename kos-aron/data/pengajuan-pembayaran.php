@@ -13,6 +13,43 @@ function label_status_pengajuan(string $status): string
     };
 }
 
+/**
+ * Data satu pengajuan transfer untuk tombol pembuka modal "Lihat Bukti".
+ * Semua teks sudah diformat PHP (Rupiah, tanggal, periode) agar tidak diformat
+ * ulang di JavaScript. Dikembalikan sebagai atribut data- yang sudah di-escape.
+ * $baris boleh berasal dari daftar_pengajuan_transfer() (lengkap) maupun dari
+ * baris tagihan penghuni (sebagian kolom tidak ada -- memakai ?? '').
+ */
+function data_bukti_json(array $baris, bool $untukAdmin): string
+{
+    $status = $baris['status_verifikasi'] ?? ($baris['status_pengajuan'] ?? 'menunggu');
+    $aksiBisa = $untukAdmin && $status === 'menunggu'
+        && ($baris['diverifikasi_oleh'] ?? null) === null
+        && ($baris['diverifikasi_pada'] ?? null) === null
+        && ($baris['pembayaran_id'] ?? null) === null;
+    $data = [
+        'id'             => (int)$baris['id'],
+        'nama'           => $baris['nama_penghuni'] ?? '',
+        'kamar'          => isset($baris['nomor_kamar']) ? 'Kamar ' . $baris['nomor_kamar'] : '',
+        'periode'        => isset($baris['periode']) ? format_periode($baris['periode']) : '',
+        'nominalTagihan' => isset($baris['jumlah']) ? format_rupiah($baris['jumlah']) : '',
+        'nominal'        => isset($baris['nominal_diajukan']) ? format_rupiah($baris['nominal_diajukan']) : '',
+        'tanggal'        => isset($baris['tanggal_transfer']) ? format_tanggal($baris['tanggal_transfer']) : '',
+        'pengirim'       => $baris['nama_pengirim'] ?? '',
+        'metode'         => isset($baris['metode']) ? label_metode_pembayaran($baris['metode']) : '',
+        'keterangan'     => $baris['keterangan'] ?? '',
+        'statusLabel'    => label_status_pengajuan($status),
+        'statusKind'     => ['menunggu' => 'belum_bayar', 'disetujui' => 'lunas', 'ditolak' => 'terlambat'][$status],
+        'catatan'        => $baris['catatan_admin'] ?? ($baris['alasan_pengajuan'] ?? ''),
+        'admin'          => $untukAdmin ? ($baris['nama_admin'] ?? '') : '',
+        'aksiBisa'       => $aksiBisa,
+        'nominalCocok'   => isset($baris['jumlah'], $baris['nominal_diajukan']) && $baris['jumlah'] === $baris['nominal_diajukan'],
+        'adaSah'         => ($baris['pembayaran_sah_id'] ?? null) !== null,
+        'url'            => ($untukAdmin ? 'verifikasi-pembayaran.php?id=' : '../bukti-transfer.php?pengajuan=') . (int)$baris['id'],
+    ];
+    return e(json_encode($data, JSON_UNESCAPED_UNICODE));
+}
+
 // Daftar hanya memuat metadata. Isi bukti dibaca terpisah setelah pemeriksaan hak akses.
 const SQL_PENGAJUAN_TRANSFER = 'SELECT a.id,a.tagihan_id,a.penghuni_id,a.tanggal_transfer,a.nominal_diajukan,a.nama_pengirim,
     a.status_verifikasi,a.keterangan,a.catatan_admin,a.created_at,a.metode,a.diverifikasi_oleh,a.diverifikasi_pada,

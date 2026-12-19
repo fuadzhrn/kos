@@ -365,5 +365,6 @@ require __DIR__ . '/includes/header.php';
     </div>
 </dialog>
 
+<?php $untukAdmin = true; require __DIR__ . '/../includes/modal-bukti.php'; ?>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
