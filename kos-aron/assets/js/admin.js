@@ -329,7 +329,8 @@
         initDialogDasar(dialog);
 
         var img = dialog.querySelector('[data-bukti-img]');
-        var link = dialog.querySelector('[data-bukti-link]');
+        var zoom = dialog.querySelector('[data-bukti-zoom]');
+        var tubuh = dialog.querySelector('.modal__body');
         var linkFoot = dialog.querySelector('[data-bukti-link-foot]');
         var kosong = dialog.querySelector('[data-bukti-kosong]');
         var kosongLink = dialog.querySelector('[data-bukti-kosong-link]');
@@ -344,6 +345,19 @@
             img.addEventListener('error', function () {
                 img.hidden = true;
                 if (kosong) kosong.hidden = false;
+            });
+        }
+
+        // Klik gambar: perbesar/perkecil di dalam popup (tidak membuka tab baru).
+        function aturZoom(aktif) {
+            if (!zoom) return;
+            zoom.classList.toggle('is-zoom', aktif);
+            zoom.setAttribute('aria-pressed', aktif ? 'true' : 'false');
+            if (!aktif && tubuh) tubuh.scrollTop = 0;
+        }
+        if (zoom) {
+            zoom.addEventListener('click', function () {
+                aturZoom(!zoom.classList.contains('is-zoom'));
             });
         }
 
@@ -366,7 +380,7 @@
             var imgUrl = '../bukti-transfer.php?pengajuan=' + d.id;
             if (img) { img.hidden = false; img.src = imgUrl; }
             if (kosong) kosong.hidden = true;
-            if (link) link.href = imgUrl;
+            aturZoom(false); // selalu mulai dari ukuran pas, bukan ter-zoom
             if (linkFoot) linkFoot.href = imgUrl;
             if (kosongLink) {
                 kosongLink.innerHTML = '';

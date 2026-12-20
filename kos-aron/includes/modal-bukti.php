@@ -19,9 +19,9 @@ $untukAdmin = $untukAdmin ?? false;
         <button type="button" class="modal__tutup" data-tutup-modal aria-label="Tutup">&times;</button>
     </div>
     <div class="modal__body">
-        <a class="bukti-gambar" data-bukti-link href="#" target="_blank" rel="noopener">
+        <button type="button" class="bukti-gambar" data-bukti-zoom aria-label="Perbesar atau perkecil bukti transfer">
             <img data-bukti-img src="" alt="Bukti transfer" loading="lazy">
-        </a>
+        </button>
         <p class="panel__kosong bukti-kosong" data-bukti-kosong hidden>Gambar bukti tidak dapat ditampilkan. <span data-bukti-kosong-link></span></p>
         <dl class="info-tabel info-tabel--panel modal__info">
             <?php if ($untukAdmin): ?>

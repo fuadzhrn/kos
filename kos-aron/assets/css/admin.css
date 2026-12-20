@@ -733,6 +733,7 @@ input[type="file"].form-control {
     width: min(640px, calc(100% - 32px));
     max-height: calc(100vh - 48px);
     padding: 0;
+    overflow: hidden;
     color: var(--text);
     background: var(--bg);
     border: 1px solid var(--border);
@@ -771,18 +772,22 @@ input[type="file"].form-control {
     min-height: 0;
 }
 
+/* Kepala popup: bar biru penuh dengan judul & tombol tutup putih (semua modal). */
 .modal__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     padding: 14px 16px 14px 20px;
-    border-bottom: 1px solid var(--border);
+    background: var(--primary);
+    border-bottom: 1px solid var(--primary);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
 .modal__head h2 {
     margin: 0;
     font-size: 18px;
+    color: #fff;
 }
 
 .modal__tutup {
@@ -791,15 +796,19 @@ input[type="file"].form-control {
     justify-content: center;
     width: 38px;
     height: 38px;
+    padding: 0;
     font-size: 24px;
     line-height: 1;
-    color: var(--muted);
+    color: rgba(255, 255, 255, 0.85);
+    background: transparent;
+    border: 0;
     border-radius: var(--radius-btn);
+    cursor: pointer;
 }
 
 .modal__tutup:hover {
-    color: var(--heading);
-    background: var(--soft-gray);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.18);
 }
 
 .modal__body {
@@ -819,6 +828,12 @@ input[type="file"].form-control {
 
 .modal__info {
     margin: 0 0 16px;
+}
+
+/* Di dalam popup: label dibuat abu lembut agar nilai lebih menonjol & tidak polos. */
+.modal .info-tabel dt {
+    color: var(--muted);
+    font-weight: 500;
 }
 
 .modal__foot {
@@ -1302,8 +1317,15 @@ input[readonly].form-control {
 
 .bukti-gambar {
     display: block;
-    margin-bottom: 16px;
+    width: 100%;
+    margin: 0 0 16px;
+    padding: 0;
+    font: inherit;
+    color: inherit;
     text-align: center;
+    background: none;
+    border: 0;
+    cursor: zoom-in;
 }
 
 .bukti-gambar img {
@@ -1312,6 +1334,20 @@ input[readonly].form-control {
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     background: var(--bg-secondary);
+}
+
+/* Diperbesar: gambar tampil ukuran asli, popup bisa digulir untuk memeriksa detail. */
+.bukti-gambar.is-zoom {
+    cursor: zoom-out;
+}
+
+.bukti-gambar.is-zoom img {
+    max-width: none;
+    max-height: none;
+}
+
+.modal--bukti .modal__body {
+    overflow: auto;
 }
 
 .bukti-kosong {
