@@ -214,6 +214,7 @@ h3 {
 
 .section-head p {
     margin: 4px 0 0;
+    font-size: 16px;
     color: var(--muted);
 }
 
@@ -428,7 +429,7 @@ select.form-control {
 .nav-links a {
     display: block;
     padding: 8px 14px;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 500;
     color: var(--text);
     border-radius: var(--radius-btn);
@@ -837,6 +838,12 @@ select.form-control {
    ========================================================== */
 
 /* 12. Beranda ---------------------------------------------- */
+/* Ukuran teks halaman publik dinaikkan (revisi: tulisan terlalu kecil).
+   Dibatasi body:not(.admin-body) agar dashboard admin/penghuni tidak terpengaruh. */
+body:not(.admin-body) {
+    font-size: 16px;
+}
+
 .hero {
     padding: 56px 0;
     background: var(--bg-secondary);
@@ -852,7 +859,7 @@ select.form-control {
 
 .eyebrow {
     margin-bottom: 10px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     letter-spacing: 1px;
     text-transform: uppercase;
@@ -861,13 +868,14 @@ select.form-control {
 
 .hero h1 {
     margin-bottom: 12px;
-    font-size: 36px;
+    font-size: 40px;
 }
 
 .hero-text p:not(.eyebrow) {
-    max-width: 440px;
+    max-width: 480px;
     margin-bottom: 24px;
-    font-size: 16px;
+    font-size: 18px;
+    line-height: 1.6;
 }
 
 .about-short {

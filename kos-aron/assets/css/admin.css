@@ -958,6 +958,52 @@ input[readonly].form-control {
     margin-left: 6px;
 }
 
+/* Kartu pemberitahuan "Pemesanan Baru" di dashboard admin. */
+.kartu-pemesanan-baru {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+    padding: 16px 20px;
+    color: var(--heading);
+    background: #EFF4FF;
+    border: 1px solid #BFD3FF;
+    border-left: 4px solid var(--primary);
+    border-radius: var(--radius-card);
+}
+
+.kartu-pemesanan-baru:hover {
+    background: #E4ECFF;
+}
+
+.kartu-pemesanan-baru .notif-titik {
+    flex-shrink: 0;
+    width: 11px;
+    height: 11px;
+}
+
+.kartu-pemesanan-baru__teks {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.kartu-pemesanan-baru__teks strong {
+    font-family: var(--font-heading);
+    font-size: 15px;
+}
+
+.kartu-pemesanan-baru__teks span {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.kartu-pemesanan-baru__panah {
+    margin-left: auto;
+    font-size: 20px;
+    color: var(--primary);
+}
+
 /* Hormati pengguna yang mematikan animasi: titik tetap merah, tidak berkedip. */
 @media (prefers-reduced-motion: reduce) {
     .notif-titik {

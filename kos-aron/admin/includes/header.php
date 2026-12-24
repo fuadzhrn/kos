@@ -11,9 +11,13 @@ $judulHalaman = $judulHalaman ?? 'Dashboard';
 $menuAktif    = $menuAktif ?? '';
 $namaAdmin    = pengguna_login()['nama'] ?? 'Admin Kos Aron';
 
+require_once __DIR__ . '/../../data/pemesanan.php';
+$pemesananBaru = jumlah_pemesanan_menunggu(); // pesanan online yang masih menunggu diproses
+
 $menuAdmin = [
     'dashboard'  => ['Dashboard',     'index.php'],
     'kamar'      => ['Data Kamar',    'kamar.php'],
+    'pemesanan'  => ['Pemesanan',     'pemesanan.php'],
     'penghuni'   => ['Data Penghuni', 'penghuni.php'],
     'tagihan'    => ['Tagihan',       'tagihan.php'],
     'pembayaran' => ['Pembayaran',    'pembayaran.php'],
@@ -47,7 +51,7 @@ $menuAdmin = [
             <ul>
                 <?php foreach ($menuAdmin as $kunci => [$label, $url]): ?>
                     <li>
-                        <a href="<?= e($url) ?>"<?= $kunci === $menuAktif ? ' class="is-active" aria-current="page"' : '' ?>><?= e($label) ?></a>
+                        <a href="<?= e($url) ?>"<?= $kunci === $menuAktif ? ' class="is-active" aria-current="page"' : '' ?>><?= e($label) ?><?php if ($kunci === 'pemesanan' && $pemesananBaru): ?> <span class="notif-titik" aria-hidden="true"></span> <span class="badge badge--belum-dibaca" aria-label="<?= $pemesananBaru ?> pesanan baru"><?= $pemesananBaru ?></span><?php endif; ?></a>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -61,6 +65,14 @@ $menuAdmin = [
                 <span></span><span></span><span></span>
             </button>
             <p class="topbar__title"><?= e($judulHalaman) ?></p>
+
+            <a href="pemesanan.php" class="topbar__lonceng" aria-label="Pemesanan<?= $pemesananBaru ? ', ' . $pemesananBaru . ' pesanan baru' : '' ?>">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <?php if ($pemesananBaru): ?><span class="notif-titik" aria-hidden="true"></span><?php endif; ?>
+            </a>
 
             <details class="topbar__user">
                 <summary>

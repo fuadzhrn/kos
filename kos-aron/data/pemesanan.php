@@ -264,6 +264,12 @@ function daftar_pemesanan(string $status = '', string $cari = ''): array
     return kueri_pemesanan(koneksi_database(), $sql . ' ORDER BY p.tanggal_pengajuan DESC,p.id DESC', $parameter)->fetchAll();
 }
 
+/** Jumlah pemesanan online yang masih menunggu diproses Admin (untuk lencana notifikasi). */
+function jumlah_pemesanan_menunggu(): int
+{
+    return (int) koneksi_database()->query("SELECT COUNT(*) FROM pemesanan WHERE status = 'menunggu'")->fetchColumn();
+}
+
 function detail_pemesanan(int $id): ?array
 {
     $db = koneksi_database();

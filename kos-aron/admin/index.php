@@ -25,6 +25,17 @@ require __DIR__ . '/includes/header.php';
     <p>Ringkasan informasi pengelolaan Kos Aron.</p>
 </div>
 
+<?php if ($pemesananBaru): ?>
+    <a class="kartu-pemesanan-baru" href="pemesanan.php">
+        <span class="notif-titik" aria-hidden="true"></span>
+        <span class="kartu-pemesanan-baru__teks">
+            <strong><?= (int)$pemesananBaru ?> pemesanan baru menunggu diproses</strong>
+            <span>Ada calon penghuni yang memesan kamar lewat website. Klik untuk memeriksa &amp; memprosesnya.</span>
+        </span>
+        <span class="kartu-pemesanan-baru__panah" aria-hidden="true">&rarr;</span>
+    </a>
+<?php endif; ?>
+
 <!-- Statistik -->
 <section class="stat-grid" aria-label="Statistik">
     <div class="stat-card">
