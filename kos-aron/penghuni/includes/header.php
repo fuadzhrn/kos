@@ -52,7 +52,7 @@ $menuPenghuni = [
             <ul>
                 <?php foreach ($menuPenghuni as $kunci => [$label, $url]): ?>
                     <li>
-                        <a href="<?= e($url) ?>"<?= $kunci === $menuAktif ? ' class="is-active" aria-current="page"' : '' ?>><?= e($label) ?><?php if ($kunci === 'notifikasi' && $belumDibaca): ?> <span class="badge badge--belum-dibaca" aria-label="<?= $belumDibaca ?> belum dibaca"><?= $belumDibaca ?></span><?php endif; ?></a>
+                        <a href="<?= e($url) ?>"<?= $kunci === $menuAktif ? ' class="is-active" aria-current="page"' : '' ?>><?= e($label) ?><?php if ($kunci === 'notifikasi' && $belumDibaca): ?> <span class="notif-titik" aria-hidden="true"></span> <span class="badge badge--belum-dibaca" aria-label="<?= $belumDibaca ?> belum dibaca"><?= $belumDibaca ?></span><?php endif; ?></a>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -66,6 +66,14 @@ $menuPenghuni = [
                 <span></span><span></span><span></span>
             </button>
             <p class="topbar__title"><?= e($judulHalaman) ?></p>
+
+            <a href="notifikasi.php" class="topbar__lonceng" aria-label="Notifikasi<?= $belumDibaca ? ', ' . $belumDibaca . ' belum dibaca' : '' ?>">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <?php if ($belumDibaca): ?><span class="notif-titik" aria-hidden="true"></span><?php endif; ?>
+            </a>
 
             <details class="topbar__user">
                 <summary>

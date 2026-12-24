@@ -28,6 +28,34 @@ require __DIR__ . '/includes/header.php';
 
 <?php else: ?>
 
+    <!-- 1. Kartu ringkasan (agar dashboard tidak polos & cepat terbaca) -->
+    <section class="stat-grid" aria-label="Ringkasan">
+        <div class="stat-card">
+            <p class="stat-card__label">Kamar Saya</p>
+            <p class="stat-card__nilai"><?= $penghuniLogin['kamar_id'] ? 'Kamar ' . e($penghuniLogin['nomor']) : '—' ?></p>
+            <p class="stat-card__ket"><?= $penghuniLogin['status'] === 'aktif' ? 'Penyewaan aktif' : ($penghuniLogin['penyewaan_id'] ? 'Menunggu pembayaran' : 'Belum menyewa') ?></p>
+        </div>
+        <div class="stat-card">
+            <p class="stat-card__label">Harga Sewa / Bulan</p>
+            <p class="stat-card__nilai stat-card__nilai--rupiah"><?= $penghuniLogin['kamar_id'] ? e(format_rupiah($penghuniLogin['harga_sewa_disepakati'])) : '—' ?></p>
+            <p class="stat-card__ket">Tagihan rutin bulanan</p>
+        </div>
+        <div class="stat-card">
+            <p class="stat-card__label">Tagihan Belum Lunas</p>
+            <p class="stat-card__nilai stat-card__nilai--rupiah"><?= e(format_rupiah($ringkasan['belum_lunas_total'])) ?></p>
+            <p class="stat-card__ket"><?= (int)$ringkasan['belum_lunas_jumlah'] ?> tagihan menunggu</p>
+        </div>
+        <div class="stat-card">
+            <p class="stat-card__label">Status Tagihan Berjalan</p>
+            <p class="stat-card__nilai">
+                <?php if ($tagihanBerjalan): ?>
+                    <span class="badge badge--<?= e($tagihanBerjalan['status']) ?>"><?= e(label_status_tagihan($tagihanBerjalan['status'])) ?></span>
+                <?php else: ?>&mdash;<?php endif; ?>
+            </p>
+            <p class="stat-card__ket"><?= $tagihanBerjalan ? e(format_periode($tagihanBerjalan['periode'])) : 'Belum ada tagihan berjalan' ?></p>
+        </div>
+    </section>
+
     <!-- 2. Informasi Penghuni -->
     <section class="panel">
         <div class="panel__head">

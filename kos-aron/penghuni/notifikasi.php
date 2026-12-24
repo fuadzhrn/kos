@@ -32,6 +32,13 @@ $kelasNotice = [
     'pengingat' => 'notice--peringatan',
     'lunas'     => 'notice--berhasil',
 ];
+// Ikon per jenis notifikasi agar daftar lebih mudah dibaca & tidak polos.
+$ikonNotif = [
+    'terlambat'  => '⚠️',
+    'verifikasi' => '❌',
+    'pengingat'  => '🔔',
+    'lunas'      => '✅',
+];
 ?>
 
 <div class="admin-page-head">
@@ -62,9 +69,12 @@ $kelasNotice = [
                     <li>
                         <div class="notice <?= e($kelasNotice[$n['tipe']]) ?> notif-item<?= $n['dibaca'] ? ' notif-item--dibaca' : '' ?>">
                             <div class="notif-item__head">
-                                <span class="notif-item__judul"><?= e($n['judul']) ?></span>
-                                <span class="badge badge--<?= $n['dibaca'] ? 'sudah-dibaca' : 'belum-dibaca' ?>">
-                                    <?= $n['dibaca'] ? 'Sudah Dibaca' : 'Belum Dibaca' ?>
+                                <span class="notif-item__judul"><span class="notif-item__ikon" aria-hidden="true"><?= $ikonNotif[$n['tipe']] ?? '🔔' ?></span> <?= e($n['judul']) ?></span>
+                                <span class="notif-item__status">
+                                    <?php if (!$n['dibaca']): ?><span class="notif-titik" aria-hidden="true"></span><?php endif; ?>
+                                    <span class="badge badge--<?= $n['dibaca'] ? 'sudah-dibaca' : 'belum-dibaca' ?>">
+                                        <?= $n['dibaca'] ? 'Sudah Dibaca' : 'Belum Dibaca' ?>
+                                    </span>
                                 </span>
                             </div>
                             <p><?= e($n['pesan']) ?></p>
